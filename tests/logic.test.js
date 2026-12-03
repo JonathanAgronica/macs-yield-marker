@@ -55,6 +55,8 @@ t('upload mark payload: flat server shape, no tree/count', () => {
   assert.equal(U.markPayload({ ...marks[0], rating: 'nil' }).rating, 1);
   // photo mark keeps photoCount/estNutsPerTree/estKgHa; interpolated flag survives
   const ph = U.markPayload(marks[4]); assert.equal(ph.photoCount, 37); assert.equal(ph.estNutsPerTree, 370); assert.equal(ph.estKgHa, 868);
+  const sized = U.markPayload({ ...marks[4], nisG: 6.89, nisDiameterMm: 24, nutsPerKg: 145, nisKernelG: 2.85 });
+  assert.equal(sized.estKgHa, 868); assert.ok(!('nisG' in sized) && !('nisDiameterMm' in sized) && !('nutsPerKg' in sized), 'size-index fields stay on the phone');
   assert.equal(U.markPayload(marks[2]).interpolated, true);
   // server-side ranges are respected so one bad value cannot fail a batch
   const bad = U.markPayload({ ...marks[0], heading: 400, kg: 9999, row: 'x'.repeat(30), treeFrom: 9, treeTo: 3, acc: -2 });
@@ -94,7 +96,7 @@ t('upload batching respects 1 MB and 5000 marks', () => {
   assert.equal(U.trackPayload(Array.from({ length: 30000 }, (_, i) => ({ lat: -24.9, lon: 152.3, ts: 1730000000000 }))).length, 20000, 'track capped at 20000');
 });
 t('photo yield maths + t/ha rating bands', () => {
-  const e = PC.yieldEstimate(50, { coverPct: 10, rowSp: 8, treeSp: 4, nisG: 7.5 }); assert.equal(e.nutsPerTree, 500); assert.equal(e.treesHa, 313); assert.equal(e.kgHa, 1172);
+  const e = PC.yieldEstimate(50, { coverPct: 10, rowSp: 8, treeSp: 4, nisG: 7.5 }); assert.equal(e.nutsPerTree, 500); assert.equal(e.treesHa, 313); assert.equal(e.kgHa, 1172); assert.equal(e.kgTree, 3.75);
   assert.equal(PC.ratingFromTHa(0.2), 1); assert.equal(PC.ratingFromTHa(3), 3); assert.equal(PC.ratingFromTHa(6), 5);
 });
 t('photo detector finds synthetic nuts with the original three filters', () => {

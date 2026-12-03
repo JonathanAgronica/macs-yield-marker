@@ -1,4 +1,4 @@
-// Offline PWA test: service worker controls the page, app shell + all 35 precached assets come from cache with no network.
+// Offline PWA test: service worker controls the page, app shell + precached assets (including the nut size index) come from cache with no network.
 // Run: NODE_PATH=... node tests/offline.test.js [baseUrl]
 const puppeteer = require('puppeteer-core'), assert = require('assert');
 const BASE = process.argv[2] || 'http://localhost:8231/';
@@ -18,7 +18,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   assert.equal(await page.$eval('#rateBtns .rate span', e => e.textContent), 'VERY HIGH');
   // every precached asset is in the version cache
   const c = await page.evaluate(async () => { const k = (await caches.keys()).find(x => x.startsWith('macs-yield-marker')); const ca = await caches.open(k); return (await ca.keys()).map(q => new URL(q.url).pathname); });
-  ['/style.css', '/yield.css', '/app.js', '/yield.js', '/ymap.js', '/upload.js', '/photocount.js', '/photo.js', '/vendor/leaflet/leaflet.js', '/img/helper.png', '/icons/icon-512.png'].forEach(f => assert.ok(c.includes(f), 'cached ' + f));
+  ['/style.css', '/yield.css', '/app.js', '/yield.js', '/ymap.js', '/upload.js', '/photocount.js', '/photo.js', '/nutsize.js', '/nut_size_weight_index.json', '/vendor/leaflet/leaflet.js', '/img/helper.png', '/icons/icon-512.png'].forEach(f => assert.ok(c.includes(f), 'cached ' + f));
   console.log(`ok - offline: SW controls the page, app shell + ${c.length} precached assets load from cache with the network off`);
   await b.close();
 })().catch(e => { console.error('FAIL', e); process.exit(1); });

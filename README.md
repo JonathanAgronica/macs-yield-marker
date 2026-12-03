@@ -51,9 +51,19 @@ second opinion beside the on-phone filters, with tap correction, cost notice and
   patches of self-similar leaf texture. Tap a circle to remove it, tap a nut to add one.
 
   Yield **estimate**: nuts in photo / (% of canopy in photo) = nuts per tree; x trees/ha (10 000 / (row spacing x tree
-  spacing)) x nut-in-shell weight (default 7.5 g - calibrate by weighing 100 nuts from the block) = kg/ha and t/ha. Saved
-  as a mark with `photoCount`, `estNutsPerTree`, `estKgHa`, `photoFilter`, `photoPreset` and a rating from t/ha
-  (<0.5 = 1, 0.5-2 = 2, 2-3.5 = 3, 3.5-5 = 4, >=5 = 5).
+  spacing)) x nut-in-shell weight (default 7.5 g - calibrate by weighing 100 nuts from the block, or use the size
+  calculator) = kg/tree, kg/ha and t/ha. Saved as a mark with `photoCount`, `estNutsPerTree`, `estKgHa`, `photoFilter`,
+  `photoPreset` and a rating from t/ha (<0.5 = 1, 0.5-2 = 2, 2-3.5 = 3, 3.5-5 = 4, >=5 = 5). When the weight came from
+  the size calculator the mark also keeps `nisG`, `nisDiameterMm`, the shell range, kernel weight and nuts/kg.
+
+- **Nut size calculator (Agronica size-to-weight index).** **Size**, beside the NIS weight field, opens the calculator.
+  Enter a mean nut diameter (14–32 mm), pick a WMO/AMS processor band (18–20, 20–22, 22–24, 24–26, 26+ mm), or enter a
+  count or percent in each band. Weight is `weight_g = a × diameter³` at **10% moisture** (Australian payment basis),
+  with the thin-to-thick shell range, nuts/kg and a kernel weight. The graph draws the 10% curve, the shell band, and
+  optional 1.5% moisture and fresh curves, with a live dot on your diameter. Diameters outside 20–28 mm are marked as
+  extrapolated. **Use weight** writes the grams into the NIS field and kg/tree, kg/ha and t/ha update straight away.
+  Typing grams yourself still works. The index (`nut_size_weight_index.json`) ships in the app, is precached by the
+  service worker, and works offline.
 
 - **AI count (v4) - a second opinion next to the on-phone filters.** The **AI count** button sends the photo to the
   AgronicaWorld vision endpoint (`AI_COUNT_URL`, server-side OpenAI model - **no API key ever lives in this app**) and
@@ -203,7 +213,8 @@ TEST) - no real farm data was touched.
 `ymap.js` (Leaflet map + IDW heat layer), `app.js` (session, GPS, rows/trees, prompts, pad, export/import), `photocount.js`
 (the nine-filter detector, Otsu, FRST circle finder and yield maths - pure, no canvas, so Node tests run it directly),
 `photo.js` (Photo tab: decode/EXIF, preview + full passes, mask painting, taps, presets, camera lifecycle, AI overlay),
-`aicount.js` (AI count: 1600 px downscale, multipart POST, error wording, spend counter), `upload.js`,
+`aicount.js` (AI count: 1600 px downscale, multipart POST, error wording, spend counter), `nutsize.js` (Agronica NIS
+size-to-weight model and graph), `nut_size_weight_index.json` (official index, precached), `upload.js`,
 `config.js`, `extras.js` (About, Macca, ads), `sw.js`, `manifest.json`, `ads.json`; `tests/synth.js` is the synthetic
 canopy generator used by the pure-logic tests.
 
@@ -225,6 +236,9 @@ NODE_PATH=... node tests/e2e-live.test.js [liveUrl] [--reuse]
                                                        # ingest (saved in tests/.e2e-last.json; --reuse resends it, received:0)
 NODE_PATH=... node tests/shots-map.js [baseUrl] [outDir]  # map screenshots over real Esri imagery (needs internet)
 NODE_PATH=... node tests/offline.test.js [baseUrl]     # service worker serves the shell with the network off
+NODE_PATH=... node tests/nutsize.test.js               # size-to-weight model, bands, mix, extrapolation, graph
+NODE_PATH=... node tests/nutsize-ui.test.js [baseUrl] [shotDir]
+                                                       # calculator wired into the Photo yield card at 390x844
 ```
 
 `tests/ui.test.js` drives a 390 x 844 headless Chrome with simulated GPS along a row: layout overlap check, ratings,

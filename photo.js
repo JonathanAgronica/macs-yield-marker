@@ -52,7 +52,9 @@
   var o = load();
   function defaults() {
     return { filter: 'green', enhance: false, thr: 50, minR: 14, maxR: 80, round: 45, smooth: 30, topN: 0,
-      hMin: 48, hMax: 96, sat: 22, bri: 25, coverPct: 10, nisG: 7.5, rowSp: 8, view: 'highlight', preset: '' };
+      hMin: 48, hMax: 96, sat: 22, bri: 25, coverPct: 10, nisG: 7.5, rowSp: 8, view: 'highlight', preset: '',
+      nisManual: true, nutOpen: false, nutMode: 'diameter', nutD: 24, nutBand: '22-24', nutSync: false,
+      nutShow15: false, nutShowFresh: false, nutPoints: false, nutUnit: 'count', nutMix: {}, nutTkr: '', nutApplied: null };
   }
   function load() {
     var a = {}; try { a = JSON.parse(localStorage.getItem(SKEY)) || {}; } catch (e) {}
@@ -432,8 +434,14 @@
     var n = activeCount();
     var e = PC.yieldEstimate(n, { coverPct: o.coverPct, rowSp: o.rowSp, treeSp: treeSp(), nisG: o.nisG }), r = PC.ratingFromTHa(e.tHa), rt = Y.RATINGS[r - 1];
     var src = srcIsAi() ? 'AI count' : 'on-phone count';
+    var nisLine = '';
+    if (!o.nisManual && o.nutApplied && o.nutApplied.diameterMm != null) {
+      nisLine = '<div class="sr"><span>NIS weight</span><b>' + (+o.nisG).toFixed(2) + ' g · ' + o.nutApplied.diameterMm + ' mm</b></div>';
+    }
     var html = '<div class="sr"><span>Count used (' + src + ')</span><b>' + n + '</b></div>' +
-      '<div class="sr"><span>Nuts per tree</span><b>' + e.nutsPerTree + '</b></div><div class="sr"><span>Trees per ha</span><b>' + e.treesHa + '</b></div>' +
+      '<div class="sr"><span>Nuts per tree</span><b>' + e.nutsPerTree + '</b></div>' +
+      '<div class="sr"><span>kg per tree</span><b>' + e.kgTree.toLocaleString() + ' kg</b></div>' +
+      '<div class="sr"><span>Trees per ha</span><b>' + e.treesHa + '</b></div>' + nisLine +
       '<div class="sr big"><span>Estimated yield</span><b>' + e.kgHa.toLocaleString() + ' kg/ha · ' + e.tHa + ' t/ha NIS</b></div>' +
       '<div class="sr"><span>Rating</span><b><i class="dot" style="background:' + rt.color + '"></i>' + r + ' ' + rt.label + '</b></div>';
     if (html !== calcCache) { calcCache = html; $('phOut').innerHTML = html; }   // no DOM churn (and no flicker) when nothing changed
@@ -571,7 +579,15 @@
     st.saving = true;
     var res = calc(), t = st.tag || {}, s = App.state(), usingAi = srcIsAi();
     var f = { rating: Y.RATINGS[res.r - 1].id, photoCount: activeCount(), estNutsPerTree: res.e.nutsPerTree, estKgHa: res.e.kgHa,
-      row: t.row || String(s.row), tree: t.tree || '', photoFilter: o.filter, photoPreset: o.preset || '' };
+      row: t.row || String(s.row), tree: t.tree || '', photoFilter: o.filter, photoPreset: o.preset || '', nisG: Math.round((+o.nisG || 0) * 100) / 100 };
+    if (!o.nisManual && o.nutApplied) {
+      var a = o.nutApplied;
+      f.nisDiameterMm = a.diameterMm;
+      if (a.band) f.nisBand = a.band;
+      f.nisShellLowG = a.nisLowG; f.nisShellHighG = a.nisHighG; f.nisKernelG = a.kernelG; f.nutsPerKg = a.nutsPerKg;
+      if (a.extrapolated) f.nisExtrapolated = true;
+      f.nisBasis = '10% moisture'; f.nisMode = a.mode || '';
+    }
     // which count the mark holds, plus what the AI said (so a block can be recalibrated against both later)
     f.photoCountSrc = usingAi ? 'ai' : 'phone';
     if (aiReady()) {
@@ -605,6 +621,7 @@
     $('phHueMin').disabled = $('phHueMax').disabled = !hueOn;
     $('phHueMin').closest('.field').style.opacity = $('phHueMax').closest('.field').style.opacity = hueOn ? 1 : 0.45;
     $('phCover').value = o.coverPct; $('phNis').value = o.nisG; $('phRowSp').value = o.rowSp; if (!$('phTreeSp').dataset.touched) $('phTreeSp').value = App.spacing();
+    nutSyncChrome();
     syncAi(true);
     fillPresetSelect();
   }
@@ -636,7 +653,14 @@
     };
     $(s[0]).onchange = function () { if (st.px) { clearTimeout(idleTimer); analyse(true); } };
   });
-  [['phCover', 'coverPct'], ['phNis', 'nisG'], ['phRowSp', 'rowSp']].forEach(function (s) { $(s[0]).oninput = function () { if (+this.value > 0) { o[s[1]] = +this.value; saveSet(); calc(); } }; });
+  [['phCover', 'coverPct'], ['phRowSp', 'rowSp']].forEach(function (s) { $(s[0]).oninput = function () { if (+this.value > 0) { o[s[1]] = +this.value; saveSet(); calc(); } }; });
+  $('phNis').oninput = function () {
+    if (+this.value > 0) {
+      o.nisG = +this.value; o.nisManual = true; o.nutSync = false; o.nutApplied = null;
+      var c = $('nutSync'); if (c) c.checked = false;
+      saveSet(); calc(); nutRefresh();
+    }
+  };
   $('phTreeSp').oninput = function () { this.dataset.touched = 1; calc(); };
   $('phPreset').onchange = function () { if (this.value) applyPreset(this.value); else { o.preset = ''; saveSet(); } };
   $('phPresetSave').onclick = function () {
@@ -668,6 +692,183 @@
   };
   (function () { var c = $('phAiDontShow'); if (c) c.onchange = function () { if (this.checked && window.AICount) window.AICount.setNoticeSeen(true); }; })();
   [].forEach.call(document.querySelectorAll('#phSrc [data-src]'), function (b) { b.onclick = function () { setSrc(b.getAttribute('data-src')); }; });
+  // ---------- Agronica nut size calculator ----------
+  function g2(x) { return (Math.round((+x) * 100) / 100).toFixed(2); }
+  function nutEst() {
+    var NS = window.NutSize; if (!NS) return null;
+    var est = o.nutMode === 'band' ? NS.fromBand(o.nutBand) : o.nutMode === 'mix' ? NS.fromDistribution(o.nutMix || {}, o.nutUnit) : NS.fromDiameter(o.nutD);
+    if (est && !est.empty) NS.applyTkr(est, o.nutTkr);
+    return est;
+  }
+  function nutSnapshot(est) {
+    return { mode: est.mode, diameterMm: est.diameterMm, band: est.band || '', bandLabel: est.bandLabel || '',
+      nisG: NSApplied(est), nisLowG: est.nisLowG, nisHighG: est.nisHighG, kernelG: est.kernelG, nutsPerKg: est.nutsPerKg,
+      extrapolated: !!est.extrapolated, kernelSource: est.kernelSource || 'model', tkrPct: est.tkrPct || null };
+  }
+  function NSApplied(est) { return window.NutSize ? window.NutSize.appliedGrams(est) : null; }
+  function applyNut(est) {
+    var g = NSApplied(est); if (g == null) return;
+    o.nisG = g; o.nisManual = false; o.nutApplied = nutSnapshot(est);
+    var el = $('phNis'); if (el) el.value = g.toFixed(2);
+    calc();
+  }
+  function onNutChange() {
+    var est = nutEst();
+    if (o.nutSync && est && !est.empty) applyNut(est);
+    saveSet(); nutRefresh();
+  }
+  function nutBuildOnce() {
+    var NS = window.NutSize; if (!NS || $('nutBands').childElementCount) return;
+    $('nutBands').innerHTML = NS.BANDS.map(function (b) { return '<button type="button" data-band="' + b.id + '">' + b.label + '</button>'; }).join('');
+    [].forEach.call($('nutBands').querySelectorAll('button'), function (btn) {
+      btn.onclick = function () { o.nutBand = btn.getAttribute('data-band'); o.nutMode = 'band'; onNutChange(); };
+    });
+    $('nutMix').innerHTML = NS.BANDS.map(function (b) {
+      return '<label>' + b.label + '<input type="number" inputmode="decimal" min="0" step="any" data-band="' + b.id + '" aria-label="' + b.label + ' count or percent"></label>';
+    }).join('');
+    [].forEach.call($('nutMix').querySelectorAll('input'), function (inp) {
+      inp.oninput = function () {
+        o.nutMix = o.nutMix || {};
+        var id = inp.getAttribute('data-band');
+        if (inp.value === '') delete o.nutMix[id]; else o.nutMix[id] = inp.value;
+        o.nutMode = 'mix'; onNutChange();
+      };
+    });
+  }
+  function nutSyncChrome() {
+    var panel = $('nutCalc'), btn = $('phNisCalc'); if (!panel || !btn) return;
+    var open = !!o.nutOpen;
+    panel.classList.toggle('hidden', !open);
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.textContent = open ? 'Hide' : 'Size';
+    if (open) nutRefresh();
+  }
+  function nutRefresh() {
+    var NS = window.NutSize, panel = $('nutCalc'); if (!NS || !panel) return;
+    nutBuildOnce();
+    [].forEach.call(document.querySelectorAll('#nutMode [data-mode]'), function (b) {
+      var on = b.getAttribute('data-mode') === o.nutMode; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    [].forEach.call(panel.querySelectorAll('[data-pane]'), function (p) { p.classList.toggle('hidden', p.getAttribute('data-pane') !== o.nutMode); });
+    var dEl = $('nutD'), nEl = $('nutDNum');
+    if (dEl && document.activeElement !== dEl) dEl.value = o.nutD;
+    if (nEl && document.activeElement !== nEl) nEl.value = o.nutD;
+    var dv = $('nutDV'); if (dv) dv.textContent = (+o.nutD).toFixed(1);
+    [].forEach.call($('nutBands').querySelectorAll('button'), function (b) {
+      var on = b.getAttribute('data-band') === o.nutBand; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    [].forEach.call(document.querySelectorAll('#nutUnit [data-unit]'), function (b) {
+      var on = b.getAttribute('data-unit') === (o.nutUnit === 'pct' ? 'pct' : 'count'); b.classList.toggle('on', on);
+    });
+    [].forEach.call($('nutMix').querySelectorAll('input'), function (inp) {
+      if (document.activeElement === inp) return;
+      var v = o.nutMix && o.nutMix[inp.getAttribute('data-band')] != null ? o.nutMix[inp.getAttribute('data-band')] : '';
+      if (String(inp.value) !== String(v)) inp.value = v;
+    });
+    $('nutShow15').checked = !!o.nutShow15; $('nutShowFresh').checked = !!o.nutShowFresh; $('nutPoints').checked = !!o.nutPoints; $('nutSync').checked = !!o.nutSync;
+    if (document.activeElement !== $('nutTkr') && $('nutTkr').value !== String(o.nutTkr || '')) $('nutTkr').value = o.nutTkr || '';
+    var est = nutEst();
+    var stats = $('nutStats');
+    if (!est || est.empty) {
+      stats.innerHTML = '<div class="nut-stat" style="grid-column:1/-1"><b>—</b><span>' + (est && est.message ? est.message : 'Enter a size') + '</span></div>';
+      $('nutUse').disabled = true;
+    } else {
+      var kern = est.kernelSource === 'tkr' ? ('Kernel at ' + est.tkrPct + '% TKR') : 'Kernel (model ~41%)';
+      var where = est.mode === 'band' ? ('Mid-band ' + est.diameterMm + ' mm') : est.mode === 'mix' ? ('Mean diameter ' + est.diameterMm + ' mm') : ('Diameter ' + (+est.diameterMm).toFixed(1) + ' mm');
+      stats.innerHTML = '<div class="nut-stat"><b>' + g2(est.nisG) + ' g</b><span>NIS at 10% moisture</span></div>' +
+        '<div class="nut-stat"><b>' + g2(est.nisLowG) + '–' + g2(est.nisHighG) + '</b><span>Thin–thick shell (g)</span></div>' +
+        '<div class="nut-stat"><b>' + est.nutsPerKg + '</b><span>Nuts per kg</span></div>' +
+        '<div class="nut-stat"><b>' + g2(est.kernelG) + ' g</b><span>' + kern + '</span></div>' +
+        '<div class="nut-stat" style="grid-column:1/-1"><b>' + where + '</b><span>' + (est.extrapolated ? 'Extrapolated' : 'Inside the 20–28 mm window') + '</span></div>';
+      $('nutUse').disabled = false;
+    }
+    var note = $('nutNote'); note.classList.toggle('warn', !!(est && (est.extrapolated || est.tkrNote)));
+    var bits = [];
+    if (est && est.empty) bits.push(est.message);
+    else if (est) {
+      if (est.extrapolated) bits.push('Outside the 20–28 mm calibration window, so this weight is an extrapolation.');
+      else bits.push('Inside the 20–28 mm calibration window.');
+      if (est.portionOutside && !est.extrapolated) bits.push('Part of this mix sits outside 20–28 mm.');
+      if (est.mode === 'band') bits.push(est.bandOpen ? '26+ mm is read at 27 mm, the index mid-point. Processors size on round screens.' : 'Band weight is the model at the mid-point. Processors size on round screens.');
+      if (est.distribution && est.parts && est.parts.length > 1) bits.push('Average weight uses each band’s modelled weight, because mass scales with diameter cubed.');
+      if (est.pctNote) bits.push(est.pctNote);
+      if (est.tkrNote) bits.push(est.tkrNote);
+      else if (est.kernelSource !== 'tkr') bits.push('Kernel recovery in the model is about 41%. Enter a block TKR to use kernel = NIS × TKR.');
+    }
+    note.textContent = bits.join(' ');
+    var leg = '<span><i style="background:#ffb400"></i>10% moisture</span><span><i class="swatch" style="background:#ffb40055"></i>Thin–thick shell</span>';
+    if (o.nutShow15) leg += '<span><i style="background:#8eb6ff"></i>1.5% moisture</span>';
+    if (o.nutShowFresh) leg += '<span><i style="background:#9be59b"></i>Fresh</span>';
+    if (o.nutPoints) leg += '<span><i style="background:#8eb6ff;height:8px;border-radius:50%"></i>Published</span>';
+    $('nutLegend').innerHTML = leg;
+    $('nutGraph').innerHTML = NS.graphSvg({
+      diameter: est && !est.empty ? est.diameterMm : o.nutD,
+      weight: est && !est.empty ? est.nisRaw : null,
+      show15: !!o.nutShow15, showFresh: !!o.nutShowFresh, showPoints: !!o.nutPoints,
+      bandLo: est && est.mode === 'band' ? est.bandLo : null,
+      bandHi: est && est.mode === 'band' ? est.bandHi : null,
+      extrapolated: !!(est && est.extrapolated)
+    });
+    var st = $('nutStatus');
+    if (est && !est.empty) {
+      var g = NSApplied(est);
+      if (!o.nisManual && o.nutApplied && Math.abs((+o.nisG) - g) < 0.001) st.textContent = 'Yield estimate is using ' + g.toFixed(2) + ' g from this index (' + est.diameterMm + ' mm, 10% moisture).';
+      else {
+        var back = NS.diameterForWeight(o.nisG);
+        st.textContent = 'Yield estimate is still using the grams in the weight field (' + (+o.nisG).toFixed(2) + ' g' + (back ? ', about ' + back + ' mm on this index' : '') + '). Tap Use weight to apply ' + g.toFixed(2) + ' g.';
+      }
+    } else st.textContent = 'Type a diameter, pick a band, or enter a mix. You can still type grams in the weight field.';
+  }
+  function initNut() {
+    if (!window.NutSize || !$('nutCalc')) return;
+    if (!o.nutMix || typeof o.nutMix !== 'object') o.nutMix = {};
+    o.nutD = Math.round(Math.min(32, Math.max(14, +o.nutD || 24)) * 10) / 10;
+    if (!o.nutBand) o.nutBand = '22-24';
+    if (o.nutMode !== 'band' && o.nutMode !== 'mix') o.nutMode = 'diameter';
+    nutBuildOnce();
+    $('phNisCalc').onclick = function () { o.nutOpen = !o.nutOpen; saveSet(); nutSyncChrome(); };
+    [].forEach.call(document.querySelectorAll('#nutMode [data-mode]'), function (b) {
+      b.onclick = function () { o.nutMode = b.getAttribute('data-mode'); onNutChange(); };
+    });
+    $('nutD').oninput = function () { o.nutD = Math.round(Math.min(32, Math.max(14, +this.value)) * 10) / 10; o.nutMode = 'diameter'; onNutChange(); };
+    $('nutDNum').oninput = function () {
+      var v = +this.value; if (!(v > 0)) return;
+      o.nutD = Math.round(Math.min(32, Math.max(14, v)) * 10) / 10; o.nutMode = 'diameter'; onNutChange();
+    };
+    [].forEach.call(document.querySelectorAll('#nutUnit [data-unit]'), function (b) {
+      b.onclick = function () { o.nutUnit = b.getAttribute('data-unit'); o.nutMode = 'mix'; onNutChange(); };
+    });
+    $('nutShow15').onchange = function () { o.nutShow15 = this.checked; onNutChange(); };
+    $('nutShowFresh').onchange = function () { o.nutShowFresh = this.checked; onNutChange(); };
+    $('nutPoints').onchange = function () { o.nutPoints = this.checked; onNutChange(); };
+    $('nutSync').onchange = function () { o.nutSync = this.checked; onNutChange(); };
+    $('nutTkr').oninput = function () { o.nutTkr = this.value; onNutChange(); };
+    $('nutUse').onclick = function () {
+      var est = nutEst();
+      if (!est || est.empty) { App.toast(est && est.message ? est.message : 'Enter a nut size first'); return; }
+      applyNut(est); saveSet(); nutRefresh();
+      App.toast('NIS weight set to ' + (+o.nisG).toFixed(2) + ' g');
+    };
+    var host = $('nutGraph'), drag = false;
+    function at(ev) {
+      if (o.nutMode !== 'diameter') return;
+      var svg = host.querySelector('svg'); if (!svg) return;
+      var b = svg.getBoundingClientRect(); if (!b.width) return;
+      o.nutD = window.NutSize.diameterAt(((ev.clientX - b.left) / b.width) * window.NutSize.GW);
+      o.nutMode = 'diameter'; onNutChange();
+    }
+    host.addEventListener('pointerdown', function (ev) {
+      if (o.nutMode !== 'diameter') return;
+      drag = true; try { host.setPointerCapture(ev.pointerId); } catch (e) {}
+      at(ev); ev.preventDefault();
+    });
+    host.addEventListener('pointermove', function (ev) { if (drag) at(ev); });
+    host.addEventListener('pointerup', function () { drag = false; });
+    host.addEventListener('pointercancel', function () { drag = false; });
+    if (window.NutSize.loadIndex) window.NutSize.loadIndex('nut_size_weight_index.json').then(function () { if (o.nutOpen && o.nutPoints) nutRefresh(); }).catch(function () {});
+  }
+  initNut();
+
   window.Photo = {
     shown: shown, hidden: hidden,
     setImage: function (im, t) { if (t) st.tag = t; setPhoto(im); },
@@ -681,6 +882,7 @@
     src: function (v) { if (v) setSrc(v); return st.saveSrc; },
     runAi: runAi, aiBusy: function () { return !!st.aiBusy; },
     opts: o, run: function () { request(false); }, calc: calc,
+    nut: function () { return { mode: o.nutMode, d: o.nutD, band: o.nutBand, manual: !!o.nisManual, sync: !!o.nutSync, applied: o.nutApplied, open: $('nutCalc') && !$('nutCalc').classList.contains('hidden'), mix: o.nutMix }; },
     // test/debug hooks (also handy for a future calibration screen)
     presets: allPresets, applyPreset: applyPreset, savePreset: function (name) { var l = presets().filter(function (p) { return p.name !== name; }); l.push({ name: name, o: presetPayload() }); savePresets(l); o.preset = name; saveSet(); syncUi(); },
     view: function (v) { if (v) { st.view = v; o.view = v; syncUi(); draw(); } return st.view; },

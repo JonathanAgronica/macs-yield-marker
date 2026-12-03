@@ -206,12 +206,63 @@
         <div class="card-title">Yield estimate <span class="est-badge">ESTIMATE</span></div>
         <div class="ph-grid">
           <label>Photo covers % of canopy<input id="phCover" type="number" inputmode="decimal" min="0.5" max="100" step="0.5" value="10"></label>
-          <label>Nut-in-shell weight (g)<input id="phNis" type="number" inputmode="decimal" min="2" max="20" step="0.1" value="7.5"></label>
+          <div class="nis-cell">
+            <span>Nut-in-shell weight (g)</span>
+            <div class="nis-row">
+              <input id="phNis" type="number" inputmode="decimal" min="1" max="20" step="0.01" value="7.5" aria-label="Nut-in-shell weight in grams">
+              <button id="phNisCalc" class="soft small" type="button" aria-expanded="false" aria-controls="nutCalc">Size</button>
+            </div>
+          </div>
           <label>Row spacing (m)<input id="phRowSp" type="number" inputmode="decimal" min="1" max="20" step="0.1" value="8"></label>
           <label>Tree spacing (m)<input id="phTreeSp" type="number" inputmode="decimal" min="0.5" max="30" step="0.1" value="4"></label>
         </div>
+        <div id="nutCalc" class="nut-calc hidden" role="region" aria-label="Agronica nut size calculator">
+          <div class="card-title">Nut size calculator <span class="dim small-txt">Agronica · 10% moisture</span></div>
+          <div class="seg nut-mode" id="nutMode" role="tablist" aria-label="How to enter nut size">
+            <button type="button" data-mode="diameter" class="on" role="tab" aria-selected="true">Diameter</button>
+            <button type="button" data-mode="band" role="tab" aria-selected="false">Size band</button>
+            <button type="button" data-mode="mix" role="tab" aria-selected="false">Mix</button>
+          </div>
+          <div data-pane="diameter">
+            <div class="field nut-field">
+              <label for="nutD">Mean nut diameter (mm) <b id="nutDV">24.0</b></label>
+              <div class="nis-row">
+                <input type="range" id="nutD" min="14" max="32" step="0.1" value="24" aria-valuemin="14" aria-valuemax="32">
+                <input id="nutDNum" type="number" inputmode="decimal" min="14" max="32" step="0.1" value="24" aria-label="Mean nut diameter in millimetres">
+              </div>
+            </div>
+          </div>
+          <div data-pane="band" class="hidden">
+            <p class="dim small-txt nut-hint">WMO / AMS round-screen bands. The weight is the model at the mid-point of the band.</p>
+            <div class="nut-bands" id="nutBands" role="group" aria-label="Processor size band"></div>
+          </div>
+          <div data-pane="mix" class="hidden">
+            <p class="dim small-txt nut-hint">Counts or percents in each band. The result is the count-weighted mean diameter and the average nut weight.</p>
+            <div class="seg nut-unit" id="nutUnit" role="group" aria-label="Mix units">
+              <button type="button" data-unit="count" class="on">Counts</button>
+              <button type="button" data-unit="pct">Percent</button>
+            </div>
+            <div class="nut-mix" id="nutMix"></div>
+          </div>
+          <div class="nut-stats" id="nutStats"></div>
+          <label class="nut-tkr">Block TKR % <small>optional</small>
+            <input id="nutTkr" type="number" inputmode="decimal" min="10" max="70" step="0.1" placeholder="e.g. 33" aria-label="Block total kernel recovery percent, optional">
+          </label>
+          <div class="nut-toggles">
+            <label class="chk"><input id="nutShow15" type="checkbox"> 1.5% moisture</label>
+            <label class="chk"><input id="nutShowFresh" type="checkbox"> Fresh (Penoni)</label>
+            <label class="chk"><input id="nutPoints" type="checkbox"> Published points</label>
+          </div>
+          <div class="nut-graph-head">Nut size-to-weight graph</div>
+          <div id="nutGraph" class="nut-graph"></div>
+          <div class="nut-legend" id="nutLegend" aria-hidden="true"></div>
+          <p id="nutNote" class="nut-note dim small-txt"></p>
+          <button id="nutUse" class="start full" type="button">Use weight</button>
+          <label class="chk"><input id="nutSync" type="checkbox"> Keep the yield estimate in sync</label>
+          <p id="nutStatus" class="nut-status dim small-txt" role="status"></p>
+        </div>
         <div id="phOut" class="ph-out"></div>
-        <p class="dim small-txt">Rough estimate only: nuts in photo &divide; canopy fraction = nuts per tree; &times; trees/ha &times; NIS weight = kg/ha. Calibrate the NIS weight (start at ~7.5 g nut-in-shell; weigh 100 nuts from the block to calibrate) and the canopy % against real bin weights for each block.</p>
+        <p class="dim small-txt">Rough estimate only: nuts in photo &divide; canopy fraction = nuts per tree; &times; trees/ha &times; NIS weight = kg/ha and kg/tree. Set the NIS weight from the size calculator (diameter, WMO/AMS band, or a size mix, at 10% moisture) or type grams yourself — for example after weighing 100 nuts. Calibrate the canopy % against real bin weights for each block.</p>
         <button id="phSave" class="start full" type="button"><svg class="ic"><use href="#i-check"/></svg><span>Save as mark</span></button>
       </div>
     </div>
@@ -303,6 +354,7 @@
 <script src="photocount.js"></script>
 <script src="aicount.js"></script>
 <script src="app.js"></script>
+<script src="nutsize.js"></script>
 <script src="photo.js"></script>
 <script src="extras.js"></script>
 </body>

@@ -134,6 +134,46 @@ body.est-open .tabs,body.est-open .adbar{visibility:hidden}
 .ph-out{margin-top:8px}.ph-out .dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
 @media (max-width:380px){.ph-filters button{font-size:11px;min-height:40px}.btn-row.three>button{font-size:12px}}
 .est-badge{background:var(--orange);color:var(--ink);border-radius:6px;padding:2px 7px;font-size:11px;letter-spacing:1px}
+/* Nut size calculator (Agronica size-to-weight index) */
+.ph-grid .nis-cell{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim);font-weight:600;min-width:0}
+.nis-row{display:flex;gap:6px;align-items:center;min-width:0}
+.nis-row input[type="number"]{flex:1;min-width:0;width:auto}
+.nis-row input[type="range"]{flex:1;min-width:0;height:40px;accent-color:var(--orange)}
+.nis-row .soft{flex:none;min-height:40px;height:40px;padding:0 10px;font-size:13px}
+.nut-calc{margin-top:10px;padding:12px;border-radius:14px;background:#121212;border:1px solid #ffb40066}
+.nut-calc.hidden{display:none!important}
+.nut-calc .card-title{color:var(--orange);margin-bottom:8px}
+.nut-calc .seg{margin-top:0}
+.nut-calc .seg button{font-size:12px;padding:0 4px;white-space:nowrap}
+.nut-field{margin-top:10px}
+.nut-field input[type="number"]{flex:none;width:84px;height:40px;background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:0 8px;font:inherit;font-size:16px}
+.nut-hint{margin:8px 0 6px;line-height:1.35}
+.nut-bands{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.nut-bands button{min-height:44px;border-radius:12px;background:var(--card2);border:1px solid var(--line);font-weight:800;font-size:14px;color:var(--dim)}
+.nut-bands button.on{background:var(--orange);color:var(--ink);border-color:var(--orange)}
+.nut-unit{margin-top:4px}
+.nut-mix{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.nut-mix label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:var(--dim);font-weight:700}
+.nut-mix input{width:96px;height:40px;background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:0 8px;font:inherit;font-size:16px}
+.nut-stats{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+.nut-stat{background:#1c1c1c;border:1px solid var(--line);border-radius:10px;padding:7px 8px;min-width:0}
+.nut-stat b{display:block;font-size:16px;color:var(--orange);font-variant-numeric:tabular-nums;line-height:1.15}
+.nut-stat span{display:block;margin-top:2px;font-size:10px;color:var(--dim);font-weight:700;letter-spacing:.3px;text-transform:uppercase}
+.nut-tkr{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;font-size:13px;color:var(--dim);font-weight:700}
+.nut-tkr small{font-weight:600;color:var(--dim)}
+.nut-tkr input{width:96px;height:40px;background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:0 8px;font:inherit;font-size:16px}
+.nut-toggles{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:4px}
+.nut-toggles .chk{margin-top:4px;font-size:12px}
+.nut-graph-head{margin-top:8px;font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--dim)}
+.nut-graph{margin-top:4px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#101010;touch-action:none}
+.nut-graph svg{display:block;width:100%;height:auto}
+.nut-legend{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;font-size:11px;color:var(--dim);line-height:1.3}
+.nut-legend i{display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:4px;vertical-align:middle}
+.nut-legend i.swatch{height:8px;border:1px solid #e0a030}
+.nut-note{margin:6px 0 0;line-height:1.4}
+.nut-note.warn{color:var(--orange)}
+.nut-calc .start.full{width:100%;margin-top:8px;min-height:48px}
+.nut-status{margin:6px 0 0;line-height:1.4;min-height:2.6em}
 .tabs button{font-size:11px}
 .ydot.interp{stroke-dasharray:2 2}
 

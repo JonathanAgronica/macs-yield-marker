@@ -351,8 +351,9 @@
   // yield maths (estimate only)
   function yieldEstimate(count, p) {
     var cover = Math.max(0.1, +p.coverPct || 10) / 100, treesHa = 10000 / (Math.max(0.5, +p.rowSp || 8) * Math.max(0.5, +p.treeSp || 4));
-    var nutsTree = count / cover, kgHa = nutsTree * treesHa * (+p.nisG || 7.5) / 1000;
-    return { nutsPerTree: Math.round(nutsTree), treesHa: Math.round(treesHa), kgHa: Math.round(kgHa), tHa: Math.round(kgHa / 100) / 10 };
+    var nis = +p.nisG; if (!(nis > 0)) nis = 7.5;
+    var nutsTree = count / cover, kgHa = nutsTree * treesHa * nis / 1000, kgTree = nutsTree * nis / 1000;
+    return { nutsPerTree: Math.round(nutsTree), treesHa: Math.round(treesHa), kgHa: Math.round(kgHa), tHa: Math.round(kgHa / 100) / 10, kgTree: Math.round(kgTree * 100) / 100, nisG: nis };
   }
   // t/ha NIS -> rating 1..5 (Australian orchards commonly ~2.5-4 t/ha NIS; tune with the block's own history)
   var T_BANDS = [0.5, 2, 3.5, 5];

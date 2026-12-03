@@ -67,6 +67,8 @@
     var anpt = num1(m.aiNutsPerTree); if (anpt != null && anpt >= 0) o.aiNutsPerTree = anpt;
     var acf = num1(m.aiConfidence); if (acf != null && acf >= 0 && acf <= 1) o.aiConfidence = Math.round(acf * 100) / 100;
     if (m.aiModel) o.aiModel = clip(m.aiModel, 40);
+    // Nut-size index fields (nisG, nisDiameterMm, shell range, kernel, nuts/kg) stay on the phone and in KML/CSV.
+    // They are not part of the ingest contract, so a strict server never sees them.
     return o;
   }
   // Flat top level: no nested session object.
