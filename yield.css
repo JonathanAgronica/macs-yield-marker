@@ -77,6 +77,18 @@ body.est-open .tabs,body.est-open .adbar{visibility:hidden}
 .lg{display:flex;align-items:center;gap:5px}.lg i{width:14px;height:14px;border-radius:50%;box-shadow:0 0 0 1.5px #fff}
 .lg i.faded{background:#ffb40055;box-shadow:0 0 0 1.5px #ffffff88;outline:1px dashed #fff}
 .lg-bar{flex:1;height:12px;border-radius:99px;background:linear-gradient(90deg,#e53935,#ffb400,#1e9e48);min-width:120px}
+#viewMap .seg button{font-size:12px;padding:0 2px;letter-spacing:0;white-space:nowrap}
+.tha-leg{flex:1 1 100%;display:flex;flex-direction:column;gap:3px;min-width:0}
+.tha-avg{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.tha-k{color:var(--dim);font-size:11px;font-weight:800;letter-spacing:.4px;text-transform:uppercase}
+.tha-avg b{font-size:20px;font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:-.3px}
+.tha-meta,.tha-mix{color:var(--dim);font-size:11px;font-weight:700}
+.tha-mix{color:#ddd}
+.tha-scale{display:flex;flex-direction:column;gap:1px}
+.tha-scale .lg-bar{flex:none;width:100%;min-width:0;height:10px}
+.tha-ticks{display:flex;justify-content:space-between;font-size:10px;font-weight:800;color:#e8e8e8;font-variant-numeric:tabular-nums;line-height:1.2}
+.tha-ticks i{font-style:normal}
+.tha-note{margin:0;font-size:10px;font-weight:600;color:var(--dim);line-height:1.35}
 #mapMsg{flex:none;padding:0 12px 4px;background:#161616}
 /* summary */
 #sumScope{max-width:62%;height:32px;font-size:12px;text-transform:none;letter-spacing:0}

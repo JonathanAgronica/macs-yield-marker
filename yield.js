@@ -33,8 +33,9 @@
   }
   function kmlColour(hex) { return 'ff' + hex.slice(5, 7) + hex.slice(3, 5) + hex.slice(1, 3); }   // #rrggbb -> aabbggrr
   function kmlToHex(k) { k = (k || '').trim(); return k.length === 8 ? '#' + k.slice(6, 8) + k.slice(4, 6) + k.slice(2, 4) : ''; }
-  // value of a mark for a map mode: 'rating' | 'count' | 'kg'
+  // value of a mark for a map mode: 'rating' | 'count' | 'kg' | 'estimate' | 'tha'
   function valueOf(m, mode) {
+    if (mode === 'tha') { var t = tHaOf(m); return t && !m.interpolated ? t.tHa : null; }
     if (mode === 'rating') { var r = rating(m.rating); return r ? r.v : null; }
     var v = m[mode]; return v == null || v === '' || !isFinite(+v) ? null : +v;
   }
@@ -44,10 +45,94 @@
     return lo === Infinity ? null : { min: lo, max: hi };
   }
   function colorFor(m, mode, rg) {
+    if (mode === 'tha') { var t = valueOf(m, mode); return t == null ? null : tHaColor(t); }
     if (mode === 'rating') { var r = rating(m.rating); return r ? r.color : null; }
     var v = valueOf(m, mode); if (v == null) return null;
     rg = rg || { min: v, max: v };
     return ramp(rg.max > rg.min ? (v - rg.min) / (rg.max - rg.min) : 0.5);
+  }
+  // ---- t/ha spectrum + 8 m yield grid ----
+  // Fixed display scale. 1 t/ha is red, 10 t/ha is green; the ramp clamps, so anything below 1
+  // uses the 1 colour and anything above 10 uses the 10 colour.
+  var THA_MIN = 1, THA_MAX = 10, CELL_M = 8, GRID_R = 6371008.8;
+  // Where a 1-5 rating sits on that scale. These are NOT weighed tonnes.
+  // They are the centres of the photo bands in photocount.js (ratingFromTHa / T_BANDS):
+  //   Nil <0.5, Low 0.5-2, Medium 2-3.5, High 3.5-5, Very high >=5.
+  // Nil's floor is 0 t/ha (centre 0.25). Very high has no top, so it keeps the 1.5 t/ha width
+  // of the Low, Medium and High bands: 5 to 6.5, centre 5.75. A tapped "Very high" therefore
+  // stays near the middle of the 1-10 spectrum. Only a photo kg/ha can reach toward 10.
+  var BAND_CENTRE = [0.25, 1.25, 2.75, 4.25, 5.75];
+  function tHaColor(t) {
+    return ramp(((+t) - THA_MIN) / (THA_MAX - THA_MIN));
+  }
+  function fmtTHa(v) {
+    if (v == null || !isFinite(+v)) return '';
+    return String(Math.round(+v * 100) / 100);
+  }
+  // A whole-number rating is its band centre. A decimal 10-tree estimate (including an
+  // interpolated average on the 1-5 scale) is placed proportionally between those centres.
+  function ratingBandTHa(v) {
+    if (v == null || v === '' || !isFinite(+v)) return null;
+    var x = Math.max(1, Math.min(5, +v));
+    var base = Math.floor(x + 1e-9);
+    var i = base - 1;
+    if (i >= BAND_CENTRE.length - 1) return BAND_CENTRE[BAND_CENTRE.length - 1];
+    if (i < 0) return BAND_CENTRE[0];
+    var f = x - base;
+    return Math.round((BAND_CENTRE[i] + (BAND_CENTRE[i + 1] - BAND_CENTRE[i]) * f) * 1000) / 1000;
+  }
+  // Prefer a real kg/ha figure. estKgHa is what a photo mark stores, so t/ha = estKgHa / 1000.
+  // Otherwise a 10-tree estimate, then a 1-5 rating, both as a labelled band centre.
+  // A bin weight (kg) or a raw nut count is a point figure with no area, so it does not convert:
+  // tree spacing only turns distance driven into a tree count, and the keypad does not record
+  // how many trees or what canopy fraction that bin or count came from.
+  function tHaOf(m) {
+    if (!m) return null;
+    if (m.estKgHa != null && m.estKgHa !== '' && isFinite(+m.estKgHa) && +m.estKgHa >= 0)
+      return { tHa: +m.estKgHa / 1000, source: 'photo' };
+    if (m.estimate != null && m.estimate !== '' && isFinite(+m.estimate)) {
+      var te = ratingBandTHa(m.estimate);
+      if (te != null) return { tHa: te, source: 'rating-band' };
+    }
+    var r = rating(m.rating);
+    if (r) return { tHa: BAND_CENTRE[r.v], source: 'rating-band' };
+    return null;
+  }
+  function cellIndex(lat, lon, cellM) {
+    var y = GRID_R * lat * Math.PI / 180, j = Math.floor(y / cellM);
+    var latMid = ((j + 0.5) * cellM) / GRID_R * 180 / Math.PI;
+    var mPerDegLon = GRID_R * Math.PI / 180 * Math.cos(latMid * Math.PI / 180);
+    return { i: Math.floor(lon * mPerDegLon / cellM), j: j };
+  }
+  function cellRect(i, j, cellM) {
+    var south = (j * cellM) / GRID_R * 180 / Math.PI, north = ((j + 1) * cellM) / GRID_R * 180 / Math.PI;
+    var latMid = ((j + 0.5) * cellM) / GRID_R * 180 / Math.PI;
+    var mPerDegLon = GRID_R * Math.PI / 180 * Math.cos(latMid * Math.PI / 180);
+    return { south: south, north: north, west: (i * cellM) / mPerDegLon, east: ((i + 1) * cellM) / mPerDegLon };
+  }
+  // Occupied cells only. Each cell's tHa is the unweighted mean of the recorded marks inside it
+  // (interpolated gap-fills are left out, same as the summary averages, so a skipped prompt does
+  // not count the neighbours twice). avg is that same mean across every included mark.
+  function yieldGrid(marks, opts) {
+    opts = opts || {};
+    var cellM = opts.cellM > 0 ? opts.cellM : CELL_M;
+    var cells = {}, order = [], sum = 0, n = 0, nPhoto = 0, nBand = 0, nInterp = 0, nExcluded = 0;
+    (marks || []).forEach(function (m) {
+      if (!m || !isFinite(+m.lat) || !isFinite(+m.lon)) return;
+      var t = tHaOf(m);
+      if (!t) { nExcluded++; return; }
+      if (m.interpolated) { nInterp++; return; }
+      var c = cellIndex(+m.lat, +m.lon, cellM), k = c.i + ',' + c.j, cell = cells[k];
+      if (!cell) {
+        cell = cells[k] = { i: c.i, j: c.j, key: k, sum: 0, n: 0, photo: 0, band: 0, rect: cellRect(c.i, c.j, cellM) };
+        order.push(cell);
+      }
+      cell.sum += t.tHa; cell.n++;
+      if (t.source === 'photo') { cell.photo++; nPhoto++; } else { cell.band++; nBand++; }
+      sum += t.tHa; n++;
+    });
+    order.forEach(function (c) { c.tHa = c.sum / c.n; c.color = tHaColor(c.tHa); });
+    return { cells: order, cellM: cellM, avg: n ? sum / n : null, n: n, nPhoto: nPhoto, nBand: nBand, nInterp: nInterp, nExcluded: nExcluded };
   }
   // colour used for a mark in KML: its rating colour, else a weight / count shade relative to the exported set
   function markColor(m, rgs) {
@@ -220,6 +305,7 @@
   }
   var api = { RATINGS: RATINGS, VARIETIES: VARIETIES, rating: rating, rating15: rating15, ratingFrom: ratingFrom, ramp: ramp, kmlColour: kmlColour, kmlToHex: kmlToHex, valueOf: valueOf, range: range,
     colorFor: colorFor, markColor: markColor, isoLocal: isoLocal, fmtLocal: fmtLocal, markTitle: markTitle, newId: newId, buildKml: buildKml, parseKml: parseKml,
-    buildCsv: buildCsv, parseCsv: parseCsv, CSV_HEAD: CSV_HEAD, merge: merge, fillInterpolated: fillInterpolated, distM: distM, sameMark: sameMark, summary: summary };
+    buildCsv: buildCsv, parseCsv: parseCsv, CSV_HEAD: CSV_HEAD, merge: merge, fillInterpolated: fillInterpolated, distM: distM, sameMark: sameMark, summary: summary,
+    THA_MIN: THA_MIN, THA_MAX: THA_MAX, CELL_M: CELL_M, BAND_CENTRE: BAND_CENTRE, tHaColor: tHaColor, fmtTHa: fmtTHa, ratingBandTHa: ratingBandTHa, tHaOf: tHaOf, yieldGrid: yieldGrid };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.YM = api;
 })(typeof self !== 'undefined' ? self : this);

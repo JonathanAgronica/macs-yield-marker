@@ -135,14 +135,56 @@ let passed = 0; const ok = (name) => { passed++; console.log('ok -', name); };
   ok('summary totals (435.5 kg, avg 217.75 kg); edit rating and delete from list');
   await page.screenshot({ path: path.join(SHOTS, 'myl-v1-summary.png') });
 
-  // ---- map colours + heat layer ----
+  // ---- map: t/ha grid (default) then the existing rating / weight heat views ----
   await page.click('#tabMap'); await sleep(900);
+  const tha = await page.evaluate(() => {
+    const v = App.map();
+    const painted = (c) => { const g = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < g.length; i += 4) if (g[i] > 0) n++; return n; };
+    const leg = document.querySelector('#legend');
+    const ticks = [...leg.querySelectorAll('.tha-ticks i')].map(e => e.textContent);
+    const btns = [...document.querySelectorAll('#viewMap .seg button, #viewMap .map-acts button')].map(e => { const b = e.getBoundingClientRect(); return { id: e.getAttribute('data-mode') || e.id, x: b.left, y: b.top, w: b.width, h: b.height }; });
+    const bad = [];
+    for (let i = 0; i < btns.length; i++) for (let j = i + 1; j < btns.length; j++) { const a = btns[i], b = btns[j]; if (a.x < b.x + b.w - 1 && b.x < a.x + a.w - 1 && a.y < b.y + b.h - 1 && b.y < a.y + a.h - 1) bad.push(a.id + ' x ' + b.id); }
+    const off = btns.filter(a => a.x < -1 || a.y < -1 || a.x + a.w > innerWidth + 1).map(a => a.id);
+    const marks = App.state().marks, dotIds = v.dots().map(d => d.id);
+    const lb = leg.getBoundingClientRect();
+    return { mode: v.mode(), on: document.querySelector('#viewMap [data-mode="tha"]').classList.contains('on'),
+      grid: painted(v.gridCanvas()), heat: painted(v.heatCanvas()), ticks, text: leg.textContent, stats: v.yieldStats(),
+      bad, off, legendBottom: lb.bottom, legendTop: lb.top, h: innerHeight,
+      interpOnMap: marks.filter(m => m.interpolated && dotIds.includes(m.id)).map(m => m.id),
+      kgOnMap: marks.filter(m => m.kg != null && !m.rating && m.estimate == null && m.estKgHa == null && dotIds.includes(m.id)).map(m => m.id) };
+  });
+  assert.equal(tha.mode, 'tha'); assert.equal(tha.on, true);
+  assert.deepEqual(tha.ticks, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
+  assert.ok(/Average/.test(tha.text) && /t\/ha/.test(tha.text) && /8 m grid/.test(tha.text), tha.text);
+  assert.ok(/not a weighed tonne/.test(tha.text), tha.text);
+  assert.ok(tha.grid > 50, 'grid painted ' + tha.grid); assert.equal(tha.heat, 0, 'heat hidden while the grid is showing');
+  assert.equal(tha.stats.cellM, 8); assert.equal(tha.stats.nPhoto, 0); assert.ok(tha.stats.nBand >= 4); assert.ok(tha.stats.avg > 0 && tha.stats.avg < 10);
+  assert.ok(tha.stats.nInterp >= 1, 'skipped segment left out of the average'); assert.deepEqual(tha.interpOnMap, []); assert.deepEqual(tha.kgOnMap, []);
+  assert.deepEqual(tha.bad, [], 'map controls overlap: ' + tha.bad.join(', ')); assert.deepEqual(tha.off, [], 'map controls off-screen: ' + tha.off.join(', '));
+  assert.ok(tha.legendBottom <= tha.h + 1 && tha.legendTop < tha.h, 'legend visible, bottom ' + tha.legendBottom);
+  ok(`t/ha grid: ${tha.stats.cells.length} cells, average ${Y.fmtTHa(tha.stats.avg)} t/ha from ${tha.stats.n} rating-band marks, legend 1-10, 8 m`);
+  await page.screenshot({ path: path.join(SHOTS, 'myl-tha-grid.png') });
+  const spec = await page.evaluate(() => {
+    const lat0 = -24.98, lon0 = 152.38, marks = [];
+    for (let i = 0; i < 10; i++) marks.push({ id: 'syn' + i, lat: lat0 + (i * 12) / 111320, lon: lon0, estKgHa: (i + 1) * 1000 });
+    const v = App.map(); v.update({ marks, track: [] }); v.fit(marks);
+    const s = v.yieldStats(), dots = Object.fromEntries(v.dots().map(d => [d.id, d.fill]));
+    return { n: s.n, avg: s.avg, cells: s.cells.length, nPhoto: s.nPhoto, nBand: s.nBand, c1: dots.syn0, c10: dots.syn9, text: document.querySelector('#legend').textContent };
+  });
+  assert.equal(spec.nPhoto, 10); assert.equal(spec.nBand, 0); assert.equal(spec.cells, 10); assert.ok(Math.abs(spec.avg - 5.5) < 1e-9, spec.avg);
+  assert.equal(spec.c1, '#e53935'); assert.equal(spec.c10, '#1e9e48'); assert.ok(/5\.5 t\/ha/.test(spec.text) && /10 photo/.test(spec.text), spec.text);
+  await sleep(400);
+  await page.screenshot({ path: path.join(SHOTS, 'myl-tha-spectrum.png') });
+  ok('photo spectrum: 1-10 t/ha in separate 8 m cells, average 5.5, low red / high green');
+  await page.click('#viewMap [data-mode="rating"]'); await sleep(400);
   const map = await page.evaluate(() => { const v = App.map(); const c = v.heatCanvas(), g = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let painted = 0; for (let i = 3; i < g.length; i += 4) if (g[i] > 0) painted++;
-    return { dots: v.dots(), painted, marks: App.state().marks.map(m => ({ id: m.id, rating: m.rating, interp: !!m.interpolated, kg: m.kg })) }; });
+    const gc = v.gridCanvas(), gg = gc.getContext('2d').getImageData(0, 0, gc.width, gc.height).data; let grid = 0; for (let i = 3; i < gg.length; i += 4) if (gg[i] > 0) grid++;
+    return { dots: v.dots(), painted, grid, marks: App.state().marks.map(m => ({ id: m.id, rating: m.rating, interp: !!m.interpolated, kg: m.kg })) }; });
   const byId = Object.fromEntries(map.marks.map(m => [m.id, m]));
   const rated = map.dots; assert.ok(rated.length >= 6);
   rated.forEach(dt => { const m = byId[dt.id]; assert.equal(dt.fill, Y.rating(m.rating).color, 'dot colour for ' + m.rating); if (m.interp) assert.ok(dt.op < 0.5, 'interpolated faded'); });
-  assert.ok(map.painted > 500, 'heat canvas painted ' + map.painted);
+  assert.ok(map.painted > 500, 'heat canvas painted ' + map.painted); assert.equal(map.grid, 0, 'grid hidden in rating view');
   assert.equal(Y.rating('low').color, '#e53935'); assert.equal(Y.rating('high').color, '#7cb342');
   ok(`rating view: ${rated.length} dots coloured red→amber→green, interpolated faded, heat layer painted ${map.painted} px`);
   await page.evaluate(() => App.map().map.setZoom(18)); await sleep(500);

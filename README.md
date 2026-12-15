@@ -84,8 +84,10 @@ second opinion beside the on-phone filters, with tap correction, cost notice and
   re-render loop, no layout shift); the photo/tabs/count block is sticky so sliders and the result are visible together.
 
 - **Undo** last mark; **edit / delete** any mark (Summary list, or tap a dot on the map -> Edit).
-- **Yield map:** Esri World Imagery satellite tiles (vendored Leaflet), smooth IDW heat layer on a canvas + dots.
-  Views: *Rating* (red low -> amber -> green high), *Weight kg*, *Estimate*, *Count* (colour ramp with min/max legend).
+- **Yield map:** Esri World Imagery satellite tiles (vendored Leaflet) + dots.
+  The **t/ha** view (the one the map opens on) is an 8 m grid: each cell is the average tonnes per hectare of the recorded marks inside it, on a fixed scale from 1 t/ha (red) to 10 t/ha (green). Below 1 uses the 1 colour and above 10 uses the 10 colour. The legend is labelled 1-10 and shows the overall average.
+  A photo mark uses `estKgHa / 1000`. A 1-5 rating or 10-tree estimate is **not** a weighed tonne: it is drawn at the centre of the existing photo band (Nil 0.25, Low 1.25, Medium 2.75, High 4.25, Very high 5.75 t/ha; a decimal estimate sits proportionally between those centres) and the legend says so. Bin weights and raw nut counts are not converted. Interpolated gap-fills are left out of the grid and the average.
+  *Rating*, *Weight kg*, *Estimate* and *Count* stay as the smooth IDW heat layer (rating colours, or a min-max ramp).
   Follow me, Fit, and *Save area offline*; viewed tiles are cached by the service worker.
 - **Export** KML (per-placemark aabbggrr colours + full ExtendedData round-trip + GPS track) and CSV; Web Share API
   where available, otherwise a download. **Import / merge** KML or CSV from another person with de-duplication (by id,
@@ -210,7 +212,7 @@ TEST) - no real farm data was touched.
 ## Files
 
 `index.html`, `style.css` (shared Agronica style) + `yield.css`, `yield.js` (ratings, colours, KML/CSV, merge, interpolation, summary),
-`ymap.js` (Leaflet map + IDW heat layer), `app.js` (session, GPS, rows/trees, prompts, pad, export/import), `photocount.js`
+`ymap.js` (Leaflet map, 8 m t/ha grid, IDW heat layer), `app.js` (session, GPS, rows/trees, prompts, pad, export/import), `photocount.js`
 (the nine-filter detector, Otsu, FRST circle finder and yield maths - pure, no canvas, so Node tests run it directly),
 `photo.js` (Photo tab: decode/EXIF, preview + full passes, mask painting, taps, presets, camera lifecycle, AI overlay),
 `aicount.js` (AI count: 1600 px downscale, multipart POST, error wording, spend counter), `nutsize.js` (Agronica NIS
