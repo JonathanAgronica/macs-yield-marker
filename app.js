@@ -8,7 +8,7 @@
   var watchId = null, tickTimer = null, wakeLock = null, lastPos = null, running = false, statusKind = 'off', updatePending = false;
 
   function blank() { return { marks: [], track: [], sessions: {}, cur: null, row: 1, trees: 0, lastPromptTree: 0, block: '', variety: 'A4',
-    settings: { spacing: {}, every: 10, farm: '', sound: true, autoRow: true } }; }
+    settings: { spacing: {}, every: 10, farm: '', sound: true, autoRow: true, tha: 4 } }; }
   function load() {
     try { var s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.marks)) { var b = blank(); for (var k in b) if (s[k] == null) s[k] = b[k]; for (var j in b.settings) if (s.settings[j] == null) s.settings[j] = b.settings[j]; return s; } } catch (e) {}
     return blank();
@@ -142,6 +142,37 @@
     Y.fillInterpolated(state.marks);
     state.marks.forEach(function (m) { if (m.interpolated && m.rating && before[m.id] !== m.rating) queue(m); });
   }
+  function readTha() {
+    var v = +$('thaSlider').value;
+    if (!isFinite(v)) v = 4;
+    return Math.max(0, Math.min(10, Math.round(v * 10) / 10));
+  }
+  function paintTha() {
+    var v = readTha();
+    $('thaVal').textContent = v.toFixed(1);
+    $('thaVal').style.color = Y.tHaColor(v);
+    var b = $('thaLogBtn').querySelector('b'); if (b) b.textContent = v.toFixed(1);
+  }
+  function logTha() {
+    var v = readTha();
+    state.settings.tha = v;
+    var m = addMark({ tHa: v });
+    if (!m) return null;
+    flash(v.toFixed(1) + ' t/ha', Y.tHaColor(v));
+    beep(640, 90); vib(40);
+    msg(v.toFixed(1) + ' t/ha logged' + (m.block ? ' · ' + m.block : ' · no block') + (m.acc != null ? ' (±' + Math.round(m.acc) + ' m)' : ''), 2500);
+    return m;
+  }
+  var markMode = 'tha';
+  function setMarkMode(mode) {
+    markMode = mode === 'rating' ? 'rating' : 'tha';
+    $('thaLog').classList.toggle('hidden', markMode !== 'tha');
+    $('rateBtns').classList.toggle('hidden', markMode !== 'rating');
+    [].forEach.call(document.querySelectorAll('#markMode [data-mm]'), function (b) {
+      var on = b.getAttribute('data-mm') === markMode;
+      b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+  }
   function rate(id) {
     var r = Y.rating(id), m = addMark({ rating: id });
     if (!m) return;
@@ -243,7 +274,7 @@
   function scopeData() {
     var v = scopeVal(), marks = v === 'all' ? state.marks : state.marks.filter(function (m) { return m.session === v; });
     var s = state.sessions[v], track = s ? state.track.filter(function (p) { return p.ts >= s.start && (!s.end || p.ts <= s.end); }) : state.track;
-    return { marks: marks, track: track };
+    return { marks: marks, track: track, block: state.block };
   }
   function fillScope() {
     var sel = $('sumScope'), cur = sel.value;
@@ -259,7 +290,7 @@
       row('10-tree estimates', s.estimates + (s.interpolated ? ' (+' + s.interpolated + ' skipped, interpolated)' : '')) +
       row('Nut counts', s.counts ? s.counts + ' (total ' + s.totalCount + ', avg ' + s.avgCount + ')' : '-') +
       row('Bins / bags weighed', s.weighed || '-') + row('Total weight', s.weighed ? s.totalKg + ' kg' : '-') + row('Average weight', s.avgKg != null ? s.avgKg + ' kg' : '-') +
-      '</div>';
+      '</div>' + yieldByBlock(d.marks);
     if (window.Upload) h += upLine();
     $('sumBody').innerHTML = h;
     var list = $('list'), ms = d.marks.slice().reverse();
@@ -272,6 +303,13 @@
     }).join('') + (ms.length > 300 ? '<li class="more dim">+' + (ms.length - 300) + ' older marks (export to see all)</li>' : '');
   }
   function row(a, b) { return '<div class="sr"><span>' + a + '</span><b>' + b + '</b></div>'; }
+  function yieldByBlock(marks) {
+    var ba = Y.blockAverages(marks, state.block);
+    var h = '<div class="card-title" style="margin-top:14px">Yield by block</div>';
+    if (!ba.blocks.length) return h + '<div class="dim small-txt">No logged t/ha yet. A 1-5 rating is not counted here.</div>';
+    return h + '<div class="sum-rows">' + ba.blocks.map(function (b) { return row(esc(b.block), Y.fmtTHa(b.avg) + ' t/ha (' + b.n + ')'); }).join('') +
+      row('All blocks', Y.fmtTHa(ba.avg) + ' t/ha (' + ba.n + ')') + '</div>';
+  }
   // upload / sync status: queue count, last response's matched block counts and how many marks fell outside a block
   function upLine() { return '<div id="sumUp" class="dim small-txt up-line">' + esc(window.Upload.statusText()) + '</div>'; }
   function upMenu() { var u = window.Upload && window.Upload.status(); if (!u) return; $('upStatus').textContent = window.Upload.statusText() + ' · Device ID ' + u.deviceId; }
@@ -351,10 +389,20 @@
   [].forEach.call(document.querySelectorAll('#estKeys [data-est]'), function (b) { b.onclick = function () { closeEst(false, +b.getAttribute('data-est')); }; });
   $('estSkip').onclick = function () { closeEst(true); beep(300, 80); };
   [].forEach.call(document.querySelectorAll('.tabs button'), function (b) { b.onclick = function () { setView(b.getAttribute('data-v')); }; });
+  [].forEach.call(document.querySelectorAll('#markMode [data-mm]'), function (b) { b.onclick = function () { setMarkMode(b.getAttribute('data-mm')); }; });
+  var tha0 = state.settings.tha; if (tha0 == null || tha0 === '' || !isFinite(+tha0)) tha0 = 4;
+  $('thaSlider').value = Math.max(0, Math.min(10, Math.round(+tha0 * 10) / 10));
+  $('thaSlider').addEventListener('input', function () { state.settings.tha = readTha(); paintTha(); });
+  $('thaSlider').addEventListener('change', function () { state.settings.tha = readTha(); save(); });
+  $('thaLogBtn').onclick = logTha;
+  paintTha(); setMarkMode('tha');
   // map
   [].forEach.call(document.querySelectorAll('#viewMap .seg [data-mode]'), function (b) { b.onclick = function () {
     [].forEach.call(document.querySelectorAll('#viewMap .seg [data-mode]'), function (x) { x.classList.toggle('on', x === b); });
     mapView.setMode(b.getAttribute('data-mode')); mapView.update(scopeData()); }; });
+  $('mapGrid').onclick = function () {
+    var on = !mapView.gridOn(); mapView.setGrid(on); this.classList.toggle('on', on); this.setAttribute('aria-pressed', on ? 'true' : 'false'); mapView.update(scopeData());
+  };
   $('mapFit').onclick = function () { mapView.fit(scopeData().marks.concat(scopeData().track)); };
   $('mapFollow').onclick = function () { mapView.setFollow(!mapView.follow()); $('mapFollow').classList.toggle('on', mapView.follow()); if (lastPos) mapView.setPos(lastPos); };
   $('mapSave').onclick = function () { var b = $('mapSave'); b.disabled = true; mapView.saveArea(function (d, n) { $('mapMsg').textContent = 'Saving map tiles ' + d + ' / ' + n; }).then(function (n) { $('mapMsg').textContent = 'Saved ' + n + ' tiles for offline use'; }, function (e) { $('mapMsg').textContent = e.message; }).then(function () { b.disabled = false; }); };
@@ -383,6 +431,7 @@
 
   window.App = { state: function () { return state; }, addMark: addMark, rate: rate, setView: setView, setTrees: setTrees, setRow: setRow, openEst: openEst, closeEst: closeEst,
     importText: importText, exportKml: exportKml, exportCsv: exportCsv, lastPos: function () { return lastPos; }, spacing: spacing, toast: toast, beep: beep, vib: vib, map: function () { return mapView; },
+    setMarkMode: setMarkMode, logTha: logTha,
     running: function () { return running; }, save: save, render: render, refill: refill };
 
   // the upload queue announces a finished flush so the status area is live

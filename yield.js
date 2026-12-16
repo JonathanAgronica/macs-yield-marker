@@ -33,8 +33,9 @@
   }
   function kmlColour(hex) { return 'ff' + hex.slice(5, 7) + hex.slice(3, 5) + hex.slice(1, 3); }   // #rrggbb -> aabbggrr
   function kmlToHex(k) { k = (k || '').trim(); return k.length === 8 ? '#' + k.slice(6, 8) + k.slice(4, 6) + k.slice(2, 4) : ''; }
-  // value of a mark for a map mode: 'rating' | 'count' | 'kg'
+  // value of a mark for a map mode: 'rating' | 'count' | 'kg' | 'estimate' | 'tha'
   function valueOf(m, mode) {
+    if (mode === 'tha') { var t = tHaOf(m); return t && !m.interpolated ? t.tHa : null; }
     if (mode === 'rating') { var r = rating(m.rating); return r ? r.v : null; }
     var v = m[mode]; return v == null || v === '' || !isFinite(+v) ? null : +v;
   }
@@ -44,10 +45,92 @@
     return lo === Infinity ? null : { min: lo, max: hi };
   }
   function colorFor(m, mode, rg) {
+    if (mode === 'tha') { var t = valueOf(m, mode); return t == null ? null : tHaColor(t); }
     if (mode === 'rating') { var r = rating(m.rating); return r ? r.color : null; }
     var v = valueOf(m, mode); if (v == null) return null;
     rg = rg || { min: v, max: v };
     return ramp(rg.max > rg.min ? (v - rg.min) / (rg.max - rg.min) : 0.5);
+  }
+  // ---- t/ha spectrum ----
+  // Fixed display scale. 0 t/ha is red, 5 is amber, 10 is green. Above 10 stays on the 10 colour.
+  var THA_MIN = 0, THA_MAX = 10, CELL_M = 8, GRID_R = 6371008.8;
+  function tHaColor(t) {
+    return ramp(((+t) - THA_MIN) / (THA_MAX - THA_MIN));
+  }
+  function fmtTHa(v) {
+    if (v == null || !isFinite(+v)) return '';
+    return String(Math.round(+v * 100) / 100);
+  }
+  // A real tonnes-per-hectare figure only. A slider log stores tHa (the number he chose).
+  // A photo mark stores estKgHa, so t/ha = estKgHa / 1000. The logged number wins when both exist.
+  // A 1-5 rating, a 10-tree estimate, a bin weight and a raw nut count are left off: they are not t/ha.
+  function tHaOf(m) {
+    if (!m) return null;
+    if (m.tHa != null && m.tHa !== '' && isFinite(+m.tHa) && +m.tHa >= 0)
+      return { tHa: Math.round(+m.tHa * 1000) / 1000, source: 'logged' };
+    if (m.estKgHa != null && m.estKgHa !== '' && isFinite(+m.estKgHa) && +m.estKgHa >= 0)
+      return { tHa: +m.estKgHa / 1000, source: 'photo' };
+    return null;
+  }
+  // Mean t/ha of the real yield marks in each block. The block is the name typed on the mark
+  // (m.block). A blank name is grouped as "No block". current, when passed, is listed first.
+  function blockAverages(marks, current) {
+    var groups = {}, order = [], sum = 0, n = 0, nLogged = 0, nPhoto = 0;
+    (marks || []).forEach(function (m) {
+      var t = tHaOf(m);
+      if (!t || m.interpolated || !isFinite(+m.lat) || !isFinite(+m.lon)) return;
+      var name = m.block == null ? '' : String(m.block).trim();
+      var key = name.toLowerCase();
+      var g = groups[key];
+      if (!g) { g = groups[key] = { key: key, block: name || 'No block', sum: 0, n: 0, logged: 0, photo: 0 }; order.push(g); }
+      g.sum += t.tHa; g.n++;
+      if (t.source === 'photo') { g.photo++; nPhoto++; } else { g.logged++; nLogged++; }
+      sum += t.tHa; n++;
+    });
+    order.forEach(function (g) { g.avg = g.sum / g.n; });
+    var cur = (current == null ? '' : String(current)).trim().toLowerCase();
+    order.sort(function (a, b) {
+      var ac = a.key === cur ? 0 : 1, bc = b.key === cur ? 0 : 1;
+      if (ac !== bc) return ac - bc;
+      return a.block.localeCompare(b.block);
+    });
+    return { blocks: order, avg: n ? sum / n : null, n: n, nLogged: nLogged, nPhoto: nPhoto };
+  }
+  function cellIndex(lat, lon, cellM) {
+    var y = GRID_R * lat * Math.PI / 180, j = Math.floor(y / cellM);
+    var latMid = ((j + 0.5) * cellM) / GRID_R * 180 / Math.PI;
+    var mPerDegLon = GRID_R * Math.PI / 180 * Math.cos(latMid * Math.PI / 180);
+    return { i: Math.floor(lon * mPerDegLon / cellM), j: j };
+  }
+  function cellRect(i, j, cellM) {
+    var south = (j * cellM) / GRID_R * 180 / Math.PI, north = ((j + 1) * cellM) / GRID_R * 180 / Math.PI;
+    var latMid = ((j + 0.5) * cellM) / GRID_R * 180 / Math.PI;
+    var mPerDegLon = GRID_R * Math.PI / 180 * Math.cos(latMid * Math.PI / 180);
+    return { south: south, north: north, west: (i * cellM) / mPerDegLon, east: ((i + 1) * cellM) / mPerDegLon };
+  }
+  // Occupied cells only. Each cell's tHa is the unweighted mean of the recorded marks inside it
+  // (interpolated gap-fills are left out, same as the summary averages, so a skipped prompt does
+  // not count the neighbours twice). avg is that same mean across every included mark.
+  function yieldGrid(marks, opts) {
+    opts = opts || {};
+    var cellM = opts.cellM > 0 ? opts.cellM : CELL_M;
+    var cells = {}, order = [], sum = 0, n = 0, nPhoto = 0, nLogged = 0, nInterp = 0, nExcluded = 0;
+    (marks || []).forEach(function (m) {
+      if (!m || !isFinite(+m.lat) || !isFinite(+m.lon)) return;
+      var t = tHaOf(m);
+      if (!t) { nExcluded++; return; }
+      if (m.interpolated) { nInterp++; return; }
+      var c = cellIndex(+m.lat, +m.lon, cellM), k = c.i + ',' + c.j, cell = cells[k];
+      if (!cell) {
+        cell = cells[k] = { i: c.i, j: c.j, key: k, sum: 0, n: 0, photo: 0, logged: 0, rect: cellRect(c.i, c.j, cellM) };
+        order.push(cell);
+      }
+      cell.sum += t.tHa; cell.n++;
+      if (t.source === 'photo') { cell.photo++; nPhoto++; } else { cell.logged++; nLogged++; }
+      sum += t.tHa; n++;
+    });
+    order.forEach(function (c) { c.tHa = c.sum / c.n; c.color = tHaColor(c.tHa); });
+    return { cells: order, cellM: cellM, avg: n ? sum / n : null, n: n, nPhoto: nPhoto, nLogged: nLogged, nInterp: nInterp, nExcluded: nExcluded };
   }
   // colour used for a mark in KML: its rating colour, else a weight / count shade relative to the exported set
   function markColor(m, rgs) {
@@ -64,6 +147,7 @@
   function num(v) { return v == null || v === '' || !isFinite(+v) ? null : +v; }
   function markTitle(m) {
     var r = rating(m.rating), bits = [];
+    if (m.tHa != null && m.tHa !== '' && isFinite(+m.tHa)) bits.push(fmtTHa(m.tHa) + ' t/ha');
     if (r) bits.push(r.label);
     if (m.estimate != null) bits.push('Est ' + m.estimate + (m.treeFrom ? ' (T' + m.treeFrom + '-' + m.treeTo + ')' : ''));
     if (m.count != null) bits.push(m.count + ' nuts');
@@ -73,7 +157,7 @@
     return (bits.join(' · ') || 'Mark') + (where ? ' (' + where + ')' : '');
   }
   function newId() { return 'y' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
-  var FIELDS = ['id', 'ts', 'session', 'block', 'variety', 'row', 'tree', 'treeFrom', 'treeTo', 'rating', 'estimate', 'count', 'kg', 'acc', 'heading', 'interpolated', 'photoCount', 'estNutsPerTree', 'estKgHa', 'by',
+  var FIELDS = ['id', 'ts', 'session', 'block', 'variety', 'row', 'tree', 'treeFrom', 'treeTo', 'rating', 'estimate', 'count', 'kg', 'acc', 'heading', 'interpolated', 'photoCount', 'estNutsPerTree', 'estKgHa', 'tHa', 'by',
     'nisG', 'nisDiameterMm', 'nisBand', 'nisShellLowG', 'nisShellHighG', 'nisKernelG', 'nutsPerKg', 'nisExtrapolated', 'nisBasis', 'nisMode'];
 
   // ---- KML ----
@@ -125,14 +209,14 @@
       var ts = num(d.ts) || (when ? Date.parse(when) : NaN);
       var rt = ratingFrom(d.rating) || (!d.app ? ratingFrom((name.match(/very high|nil|low|medium|med|high/i) || [''])[0]) : '');
       marks.push({ id: d.id || '', ts: isFinite(ts) ? ts : Date.now(), lat: lat, lon: lon, acc: num(d.acc), session: d.session || '', block: d.block || '', variety: d.variety || '',
-        row: d.row || '', tree: d.tree || '', treeFrom: num(d.treeFrom), treeTo: num(d.treeTo), estimate: num(d.estimate), heading: num(d.heading), interpolated: d.interpolated === 'true' || undefined, photoCount: num(d.photoCount), estNutsPerTree: num(d.estNutsPerTree), estKgHa: num(d.estKgHa), rating: rt, count: num(d.count), kg: num(d.kg), by: d.by || '', name: name,
+        row: d.row || '', tree: d.tree || '', treeFrom: num(d.treeFrom), treeTo: num(d.treeTo), estimate: num(d.estimate), heading: num(d.heading), interpolated: d.interpolated === 'true' || undefined, photoCount: num(d.photoCount), estNutsPerTree: num(d.estNutsPerTree), estKgHa: num(d.estKgHa), tHa: num(d.tHa), rating: rt, count: num(d.count), kg: num(d.kg), by: d.by || '', name: name,
         nisG: num(d.nisG), nisDiameterMm: num(d.nisDiameterMm), nisBand: d.nisBand || '', nisShellLowG: num(d.nisShellLowG), nisShellHighG: num(d.nisShellHighG), nisKernelG: num(d.nisKernelG), nutsPerKg: num(d.nutsPerKg), nisExtrapolated: d.nisExtrapolated === 'true' || undefined, nisBasis: d.nisBasis || '', nisMode: d.nisMode || '' });
     });
     return { marks: marks };
   }
   // ---- CSV ----
   var CSV_HEAD = ['time', 'lat', 'lon', 'accuracy_m', 'block', 'variety', 'row', 'tree', 'tree_from', 'tree_to', 'rating', 'rating_1to5', 'estimate', 'count', 'weight_kg', 'heading', 'interpolated', 'photo_count', 'est_nuts_per_tree', 'est_kg_ha', 'session', 'id',
-    'nis_g', 'nis_diameter_mm', 'nis_band', 'nis_shell_low_g', 'nis_shell_high_g', 'nis_kernel_g', 'nuts_per_kg', 'nis_extrapolated'];
+    'nis_g', 'nis_diameter_mm', 'nis_band', 'nis_shell_low_g', 'nis_shell_high_g', 'nis_kernel_g', 'nuts_per_kg', 'nis_extrapolated', 't_ha'];
   function csvCell(v) { v = v == null ? '' : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
   function buildCsv(data) {
     var rows = [CSV_HEAD.join(',')];
@@ -140,7 +224,7 @@
       var r = rating(m.rating);
       rows.push([isoLocal(m.ts), (+m.lat).toFixed(7), (+m.lon).toFixed(7), m.acc != null ? Math.round(m.acc * 10) / 10 : '', m.block, m.variety, m.row, m.tree, m.treeFrom, m.treeTo,
         r ? r.label : '', r ? r.v + 1 : '', m.estimate, m.count, m.kg, m.heading != null ? Math.round(m.heading) : '', m.interpolated ? 'true' : '', m.photoCount, m.estNutsPerTree, m.estKgHa, m.session, m.id,
-        m.nisG, m.nisDiameterMm, m.nisBand, m.nisShellLowG, m.nisShellHighG, m.nisKernelG, m.nutsPerKg, m.nisExtrapolated ? 'true' : ''].map(csvCell).join(','));
+        m.nisG, m.nisDiameterMm, m.nisBand, m.nisShellLowG, m.nisShellHighG, m.nisKernelG, m.nutsPerKg, m.nisExtrapolated ? 'true' : '', m.tHa].map(csvCell).join(','));
     });
     return rows.join('\r\n') + '\r\n';
   }
@@ -163,7 +247,7 @@
     return { marks: rows.map(function (r) {
       var g = function (n) { var i = ix(n); return i >= 0 ? r[i] : ''; };
       return { id: g('id'), ts: Date.parse(g('time')), lat: +g('lat'), lon: +g('lon'), acc: num(g('accuracy_m')), block: g('block'), variety: g('variety'), row: g('row'), tree: g('tree'), treeFrom: num(g('tree_from')), treeTo: num(g('tree_to')), estimate: num(g('estimate')), heading: num(g('heading')), interpolated: g('interpolated') === 'true' || undefined, photoCount: num(g('photo_count')), estNutsPerTree: num(g('est_nuts_per_tree')), estKgHa: num(g('est_kg_ha')),
-        rating: ratingFrom(g('rating')), count: num(g('count')), kg: num(g('weight_kg')), session: g('session'),
+        rating: ratingFrom(g('rating')), count: num(g('count')), kg: num(g('weight_kg')), tHa: num(g('t_ha')), session: g('session'),
         nisG: num(g('nis_g')), nisDiameterMm: num(g('nis_diameter_mm')), nisBand: g('nis_band'), nisShellLowG: num(g('nis_shell_low_g')), nisShellHighG: num(g('nis_shell_high_g')), nisKernelG: num(g('nis_kernel_g')), nutsPerKg: num(g('nuts_per_kg')), nisExtrapolated: g('nis_extrapolated') === 'true' || undefined };
     }) };
   }
@@ -171,7 +255,7 @@
   function sameMark(a, b) {
     if (a.id && b.id) return a.id === b.id;
     return Math.abs(a.ts - b.ts) < 1500 && Math.abs(a.lat - b.lat) < 1e-5 && Math.abs(a.lon - b.lon) < 1e-5 &&
-      (a.rating || '') === (b.rating || '') && (a.count == null ? null : +a.count) === (b.count == null ? null : +b.count) && (a.kg == null ? null : +a.kg) === (b.kg == null ? null : +b.kg) && (a.estimate == null ? null : +a.estimate) === (b.estimate == null ? null : +b.estimate);
+      (a.rating || '') === (b.rating || '') && (a.count == null ? null : +a.count) === (b.count == null ? null : +b.count) && (a.kg == null ? null : +a.kg) === (b.kg == null ? null : +b.kg) && (a.estimate == null ? null : +a.estimate) === (b.estimate == null ? null : +b.estimate) && (a.tHa == null ? null : +a.tHa) === (b.tHa == null ? null : +b.tHa);
   }
   function merge(existing, incoming) {
     var added = [], dup = 0;
@@ -220,6 +304,7 @@
   }
   var api = { RATINGS: RATINGS, VARIETIES: VARIETIES, rating: rating, rating15: rating15, ratingFrom: ratingFrom, ramp: ramp, kmlColour: kmlColour, kmlToHex: kmlToHex, valueOf: valueOf, range: range,
     colorFor: colorFor, markColor: markColor, isoLocal: isoLocal, fmtLocal: fmtLocal, markTitle: markTitle, newId: newId, buildKml: buildKml, parseKml: parseKml,
-    buildCsv: buildCsv, parseCsv: parseCsv, CSV_HEAD: CSV_HEAD, merge: merge, fillInterpolated: fillInterpolated, distM: distM, sameMark: sameMark, summary: summary };
+    buildCsv: buildCsv, parseCsv: parseCsv, CSV_HEAD: CSV_HEAD, merge: merge, fillInterpolated: fillInterpolated, distM: distM, sameMark: sameMark, summary: summary,
+    THA_MIN: THA_MIN, THA_MAX: THA_MAX, CELL_M: CELL_M, tHaColor: tHaColor, fmtTHa: fmtTHa, tHaOf: tHaOf, blockAverages: blockAverages, yieldGrid: yieldGrid };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.YM = api;
 })(typeof self !== 'undefined' ? self : this);

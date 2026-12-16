@@ -17,6 +17,61 @@ const marks = [
   { id: 'e', ts: 1730000008000, lat: -24.9004, lon: 152.3, rating: 'vhigh', photoCount: 37, estNutsPerTree: 370, estKgHa: 868, row: '4', ...base }
 ];
 t('colour ramp red -> amber -> green', () => { assert.equal(Y.ramp(0), '#e53935'); assert.equal(Y.ramp(0.5), '#ffb400'); assert.equal(Y.ramp(1), '#1e9e48'); assert.equal(Y.kmlColour('#e53935'), 'ff3539e5'); });
+t('t/ha spectrum runs from 0 (red) to 10 (green), and 0.5 is not the same as 1', () => {
+  assert.equal(Y.THA_MIN, 0); assert.equal(Y.THA_MAX, 10); assert.equal(Y.CELL_M, 8);
+  assert.equal(Y.tHaColor(0), '#e53935'); assert.equal(Y.tHaColor(5), '#ffb400');
+  assert.equal(Y.tHaColor(10), '#1e9e48'); assert.equal(Y.tHaColor(12), '#1e9e48');
+  assert.notEqual(Y.tHaColor(0), Y.tHaColor(0.5));
+  assert.notEqual(Y.tHaColor(0.5), Y.tHaColor(1));
+  assert.notEqual(Y.tHaColor(0), Y.tHaColor(1));
+  assert.equal(Y.colorFor({ tHa: 0 }, 'tha'), '#e53935');
+  assert.equal(Y.colorFor({ tHa: 0.5 }, 'tha'), Y.tHaColor(0.5));
+  assert.notEqual(Y.colorFor({ tHa: 0.5 }, 'tha'), Y.colorFor({ tHa: 1 }, 'tha'));
+  assert.equal(Y.colorFor({ tHa: 10 }, 'tha'), '#1e9e48');
+  assert.equal(Y.colorFor({ estKgHa: 10000 }, 'tha'), '#1e9e48');
+  assert.equal(Y.colorFor({ rating: 'vhigh' }, 'tha'), null);
+  assert.equal(Y.colorFor({ kg: 400 }, 'tha'), null);
+});
+t('logged t/ha is the number chosen, and ratings are left off the scale', () => {
+  assert.deepEqual(Y.tHaOf({ tHa: 6.5, rating: 'nil' }), { tHa: 6.5, source: 'logged' });
+  assert.deepEqual(Y.tHaOf({ tHa: 0 }), { tHa: 0, source: 'logged' });
+  assert.deepEqual(Y.tHaOf({ tHa: 8, estKgHa: 1000 }), { tHa: 8, source: 'logged' });
+  assert.deepEqual(Y.tHaOf({ estKgHa: 868, rating: 'vhigh' }), { tHa: 0.868, source: 'photo' });
+  assert.equal(Y.tHaOf({ rating: 'vhigh' }), null);
+  assert.equal(Y.tHaOf({ estimate: 4, rating: 'high' }), null);
+  assert.equal(Y.tHaOf({ kg: 400, count: 120 }), null);
+  assert.equal(Y.valueOf({ rating: 'high' }, 'tha'), null);
+  assert.equal(Y.valueOf({ tHa: 0 }, 'tha'), 0);
+  assert.equal(Y.valueOf({ estKgHa: 2500 }, 'tha'), 2.5);
+});
+t('average t/ha is per block, and the 8 m grid uses only real t/ha', () => {
+  const lat = -24.87, lon = 152.35, ts = 1730000000000;
+  const a = { id: 'za', ts, lat, lon, tHa: 4, block: 'Block 7' };
+  const b = { id: 'zb', ts: ts + 1, lat: lat + 0.0002, lon, tHa: 8, block: 'Block 7' };
+  const c = { id: 'zc', ts: ts + 2, lat, lon, tHa: 2, block: 'North' };
+  const photo = { id: 'zp', ts: ts + 3, lat, lon, estKgHa: 3000, block: 'North' };          // 3 t/ha
+  const rating = { lat, lon, rating: 'vhigh', block: 'Block 7' };
+  const bin = { lat, lon, kg: 400, block: 'Block 7' };
+  const ba = Y.blockAverages([a, b, c, photo, rating, bin], 'Block 7');
+  assert.equal(ba.blocks[0].block, 'Block 7'); assert.equal(ba.blocks[0].n, 2); assert.ok(Math.abs(ba.blocks[0].avg - 6) < 1e-9);
+  assert.equal(ba.blocks[1].block, 'North'); assert.equal(ba.blocks[1].n, 2); assert.ok(Math.abs(ba.blocks[1].avg - 2.5) < 1e-9);
+  assert.equal(ba.n, 4); assert.equal(ba.nLogged, 3); assert.equal(ba.nPhoto, 1);
+  assert.ok(Math.abs(ba.avg - (4 + 8 + 2 + 3) / 4) < 1e-9);
+  const blank = Y.blockAverages([{ lat, lon, tHa: 1, block: '  ' }]);
+  assert.equal(blank.blocks[0].block, 'No block');
+  const g = Y.yieldGrid([a, photo, rating, bin, { lat, lon, tHa: 5, block: 'Block 7' }]);
+  assert.equal(g.cellM, 8); assert.equal(g.cells.length, 1); assert.equal(g.cells[0].n, 3);
+  assert.equal(g.nLogged, 2); assert.equal(g.nPhoto, 1); assert.equal(g.nExcluded, 2);
+  assert.ok(Math.abs(g.cells[0].tHa - (4 + 3 + 5) / 3) < 1e-9);
+  const rect = g.cells[0].rect, midLat = (rect.south + rect.north) / 2;
+  const dE = (rect.east - rect.west) * Math.PI / 180 * 6371008.8 * Math.cos(midLat * Math.PI / 180);
+  const dN = (rect.north - rect.south) * Math.PI / 180 * 6371008.8;
+  assert.ok(Math.abs(dE - 8) < 0.02, 'cell width ' + dE); assert.ok(Math.abs(dN - 8) < 0.02, 'cell height ' + dN);
+  const back = Y.parseCsv(Y.buildCsv({ marks: [a, { ...c, tHa: 0 }] })).marks;
+  assert.equal(back[0].tHa, 4); assert.equal(back[1].tHa, 0);
+  const kml = Y.parseKml(Y.buildKml({ marks: [a] }), DOMParser).marks;
+  assert.equal(kml[0].tHa, 4); assert.equal(kml[0].block, 'Block 7');
+});
 t('interpolation fills skipped segment from neighbours', () => { Y.fillInterpolated(marks); assert.ok(marks[2].rating, 'filled'); assert.ok(marks[2].estimate > 2 && marks[2].estimate < 5); });
 t('KML round-trip keeps every field + aabbggrr colours', () => {
   const kml = Y.buildKml({ marks, track: [{ lat: -24.9, lon: 152.3 }, { lat: -24.901, lon: 152.3 }] });

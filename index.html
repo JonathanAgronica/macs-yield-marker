@@ -83,7 +83,17 @@
       </div>
       <div id="msg" role="status"></div>
     </div>
-    <div id="rateBtns" role="group" aria-label="Yield estimate">
+    <div class="seg mark-mode" id="markMode" role="tablist" aria-label="How to log yield">
+      <button type="button" data-mm="tha" class="on" aria-selected="true">t/ha</button>
+      <button type="button" data-mm="rating" aria-selected="false">Rating 1-5</button>
+    </div>
+    <div id="thaLog" class="tha-log">
+      <div class="tha-readout"><b id="thaVal">4.0</b><span>t/ha</span></div>
+      <input id="thaSlider" type="range" min="0" max="10" step="0.1" value="4" aria-label="Tonnes per hectare">
+      <div class="tha-ends" aria-hidden="true"><span>0</span><span>10 t/ha</span></div>
+      <button id="thaLogBtn" class="tha-go" type="button"><span>LOG</span><b>4.0</b><small>t/ha</small></button>
+    </div>
+    <div id="rateBtns" class="hidden" role="group" aria-label="Yield estimate">
       <button type="button" class="rate r-vhigh" data-rate="vhigh"><span>VERY HIGH</span><small id="nVhigh">0</small></button>
       <button type="button" class="rate r-high" data-rate="high"><span>HIGH</span><small id="nHigh">0</small></button>
       <button type="button" class="rate r-medium" data-rate="medium"><span>MEDIUM</span><small id="nMedium">0</small></button>
@@ -97,9 +107,9 @@
   <section id="viewMap" class="view" aria-label="Yield map">
     <div class="map-top">
       <div class="seg" role="tablist" aria-label="Map colours">
-        <button type="button" data-mode="rating" class="on">Rating</button><button type="button" data-mode="kg">Weight kg</button><button type="button" data-mode="estimate">Estimate</button><button type="button" data-mode="count">Count</button>
+        <button type="button" data-mode="tha" class="on">t/ha</button><button type="button" data-mode="rating">Rating</button><button type="button" data-mode="kg">Weight kg</button><button type="button" data-mode="estimate">Estimate</button><button type="button" data-mode="count">Count</button>
       </div>
-      <div class="map-acts"><button type="button" class="chip-btn" id="mapFit">Fit</button><button type="button" class="chip-btn" id="mapFollow">Follow me</button><button type="button" class="chip-btn" id="mapSave">Save area offline</button></div>
+      <div class="map-acts"><button type="button" class="chip-btn" id="mapGrid" aria-pressed="false">8 m grid</button><button type="button" class="chip-btn" id="mapFit">Fit</button><button type="button" class="chip-btn" id="mapFollow">Follow me</button><button type="button" class="chip-btn" id="mapSave">Save area offline</button></div>
     </div>
     <div id="ymap"></div>
     <div id="legend" class="ylegend"></div>

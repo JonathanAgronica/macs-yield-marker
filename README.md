@@ -84,20 +84,21 @@ second opinion beside the on-phone filters, with tap correction, cost notice and
   re-render loop, no layout shift); the photo/tabs/count block is sticky so sliders and the result are visible together.
 
 - **Undo** last mark; **edit / delete** any mark (Summary list, or tap a dot on the map -> Edit).
-- **Yield map:** Esri World Imagery satellite tiles (vendored Leaflet), smooth IDW heat layer on a canvas + dots.
-  Views: *Rating* (red low -> amber -> green high), *Weight kg*, *Estimate*, *Count* (colour ramp with min/max legend).
+- **Log t/ha:** the Mark tab opens on a slider from 0 to 10 t/ha in steps of 0.1 (it starts at 4.0). Slide it, press **LOG**, and the number on the slider is saved at the current GPS point on the block name in the Block field. The slider stays put between logs. Switch to **Rating 1-5** for the original one-tap buttons. A logged value is stored as `tHa` and is not derived from a 1-5 rating.
+- **Yield map:** Esri World Imagery satellite tiles (vendored Leaflet) + dots.
+  The **t/ha** view (the one the map opens on) is a heat map of logged `tHa` values and photo `estKgHa / 1000`, on a fixed scale from 0 t/ha (red) to 10 t/ha (green). 0, 0.5 and 1 are different colours. Above 10 uses the 10 colour. The legend is labelled 0-10 and lists the **average t/ha of each block** (the block name stored on the mark; a blank name is "No block"), plus all blocks together.
+  A 1-5 rating, a 10-tree estimate, a bin weight and a raw nut count are left off this map. **8 m grid** swaps the heat for 8 m squares of the same marks. *Rating*, *Weight kg*, *Estimate* and *Count* stay as the other colour modes.
   Follow me, Fit, and *Save area offline*; viewed tiles are cached by the service worker.
 - **Export** KML (per-placemark aabbggrr colours + full ExtendedData round-trip + GPS track) and CSV; Web Share API
   where available, otherwise a download. **Import / merge** KML or CSV from another person with de-duplication (by id,
   or same time/place/value).
-- **Summary:** counts per rating, average rating, estimates (+ interpolated), counts, total and average weight; per session or all.
+- **Summary:** counts per rating, average rating, estimates (+ interpolated), counts, total and average weight, and average t/ha by block; per session or all.
 - About Agronica page, **Macca the Yield Marker Helper** (offline FAQ), discreet cycling ad strip (`ads.json`, no pop-ups).
 - Offline PWA: versioned cache, network-first app shell, auto-reload on update (deferred while GPS is running).
 
 ## CSV columns
 
-`time, lat, lon, accuracy_m, block, variety, row, tree, tree_from, tree_to, rating, rating_1to5, estimate, count,
-weight_kg, heading, interpolated, photo_count, est_nuts_per_tree, est_kg_ha, session, id`
+`time, lat, lon, accuracy_m, block, variety, row, tree, tree_from, tree_to, rating, rating_1to5, estimate, count, weight_kg, heading, interpolated, photo_count, est_nuts_per_tree, est_kg_ha, session, id`, then the nut-size columns, then `t_ha`.
 
 ## AgronicaWorld upload payload
 
@@ -210,7 +211,7 @@ TEST) - no real farm data was touched.
 ## Files
 
 `index.html`, `style.css` (shared Agronica style) + `yield.css`, `yield.js` (ratings, colours, KML/CSV, merge, interpolation, summary),
-`ymap.js` (Leaflet map + IDW heat layer), `app.js` (session, GPS, rows/trees, prompts, pad, export/import), `photocount.js`
+`ymap.js` (Leaflet map, 8 m t/ha grid, IDW heat layer), `app.js` (session, GPS, rows/trees, prompts, pad, export/import), `photocount.js`
 (the nine-filter detector, Otsu, FRST circle finder and yield maths - pure, no canvas, so Node tests run it directly),
 `photo.js` (Photo tab: decode/EXIF, preview + full passes, mask painting, taps, presets, camera lifecycle, AI overlay),
 `aicount.js` (AI count: 1600 px downscale, multipart POST, error wording, spend counter), `nutsize.js` (Agronica NIS
