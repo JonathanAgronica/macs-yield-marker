@@ -332,4 +332,39 @@ t('v4: AI spend counter and the "don\'t show again" flag persist locally', () =>
   AI.setNoticeSeen(true); assert.equal(AI.noticeSeen(), true); AI.setNoticeSeen(false); assert.equal(AI.noticeSeen(), false);
   AI.resetStats(); assert.equal(AI.stats().calls, 0);
 });
+t('block KML: one variety is used, two are not guessed, point in polygon', () => {
+  const kml = '<kml><Document>' +
+    '<Placemark><name>Young trees</name><ExtendedData><Data name="variety"><value>A16</value></Data></ExtendedData>' +
+    '<Polygon><outerBoundaryIs><LinearRing><coordinates>152,-24.01,0 152.01,-24.01,0 152.01,-24,0 152,-24,0 152,-24.01,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>' +
+    '<Placemark><name>Mixed</name><ExtendedData><Data name="variety"><value>A4, A16</value></Data></ExtendedData>' +
+    '<Polygon><outerBoundaryIs><LinearRing><coordinates>152.02,-24.01,0 152.03,-24.01,0 152.03,-24,0 152.02,-24,0 152.02,-24.01,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>' +
+    '</Document></kml>';
+  const blocks = Y.parseBlockKml(kml, DOMParser).blocks;
+  assert.equal(blocks.length, 2);
+  assert.equal(blocks[0].name, 'Young trees'); assert.deepEqual(blocks[0].varieties, ['A16']);
+  assert.deepEqual(blocks[1].varieties, ['A4', 'A16']);
+  const inside = Y.blockAt(blocks, -24.005, 152.005); assert.equal(inside.name, 'Young trees');
+  assert.equal(Y.blockAt(blocks, -24.05, 152.005), null);
+  const mixed = Y.blockAt(blocks, -24.005, 152.025); assert.equal(mixed.name, 'Mixed'); assert.equal(mixed.varieties.length, 2);
+});
+t('backup keeps marks deleted from the working set, including a logged 0', () => {
+  const first = [{ id: 'a', ts: 1, tHa: 0 }, { id: 'b', ts: 2, tHa: 3 }];
+  const afterClear = Y.mergeBackup(first, []);
+  assert.equal(afterClear.length, 2); assert.equal(afterClear[0].tHa, 0);
+  const afterNewLog = Y.mergeBackup(afterClear, [{ id: 'c', ts: 3, tHa: 6 }]);
+  assert.deepEqual(afterNewLog.map(m => m.id), ['a', 'b', 'c']);
+  assert.equal(afterNewLog.find(m => m.id === 'a').tHa, 0);
+  const afterOneDelete = Y.mergeBackup(afterNewLog, [{ id: 'c', ts: 3, tHa: 6 }]);
+  assert.deepEqual(afterOneDelete.map(m => m.id), ['a', 'b', 'c']);
+  assert.equal(Y.merge([{ id: 'c', ts: 3, tHa: 6 }], afterOneDelete).added.length, 2);
+});
+t('a logged 0 t/ha survives backup merge and CSV', () => {
+  const mark = { id: 'z0', ts: 1730000000000, lat: -24, lon: 152, tHa: 0, block: 'Young trees' };
+  const csv = Y.buildCsv({ marks: [mark] });
+  assert.ok(/,0\r\n|,0,/.test(csv) || csv.split('\r\n')[1].split(',').includes('0'), csv);
+  assert.equal(Y.parseCsv(csv).marks[0].tHa, 0);
+  const merged = Y.merge([], [mark]);
+  assert.equal(merged.added[0].tHa, 0); assert.equal(merged.added.length, 1);
+  assert.equal(Y.merge([mark], [mark]).added.length, 0);
+});
 console.log(`\n${n} logic tests passed`);
