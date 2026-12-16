@@ -52,9 +52,8 @@
     return ramp(rg.max > rg.min ? (v - rg.min) / (rg.max - rg.min) : 0.5);
   }
   // ---- t/ha spectrum ----
-  // Fixed display scale. 1 t/ha is red, 10 t/ha is green; the ramp clamps, so anything below 1
-  // (including a logged 0) uses the 1 colour and anything above 10 uses the 10 colour.
-  var THA_MIN = 1, THA_MAX = 10, CELL_M = 8, GRID_R = 6371008.8;
+  // Fixed display scale. 0 t/ha is red, 5 is amber, 10 is green. Above 10 stays on the 10 colour.
+  var THA_MIN = 0, THA_MAX = 10, CELL_M = 8, GRID_R = 6371008.8;
   function tHaColor(t) {
     return ramp(((+t) - THA_MIN) / (THA_MAX - THA_MIN));
   }

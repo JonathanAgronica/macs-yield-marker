@@ -1,5 +1,5 @@
 /* Yield map: Leaflet + Esri World Imagery. The t/ha view draws an 8 m ground grid (each cell the average of the
-   recorded marks inside it) on a fixed 1-10 t/ha ramp. Rating, weight, estimate and count keep the IDW heat layer.
+   recorded marks inside it) on a fixed 0-10 t/ha ramp. Rating, weight, estimate and count keep the IDW heat layer.
    Dots sit on top (interpolated marks faded). Leaflet is vendored. Satellite tiles are cached by sw.js. */
 (function (root) {
   'use strict';
@@ -188,7 +188,7 @@
       var how = stats && stats.showGrid && stats.grid ? stats.grid.cells.length + (stats.grid.cells.length === 1 ? ' cell' : ' cells') + ' · 8 m grid' : 'heat map';
       el.innerHTML = '<div class="tha-leg"><div class="tha-k">Average by block</div><div class="tha-blocks">' + rows + '</div><div class="tha-meta">' + how + '</div>' +
         '<div class="tha-scale"><span class="lg-bar"></span><span class="tha-ticks">' + ticks + '</span></div>' +
-        '<p class="tha-note">1-10 t/ha, red to green. Logged slider values and photo kg/ha. Ratings are not on this map.</p></div>';
+        '<p class="tha-note">0-10 t/ha, red to green. Logged slider values and photo kg/ha. Ratings are not on this map.</p></div>';
     }
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
     function fmt(v) { return Math.round(v * 10) / 10; }

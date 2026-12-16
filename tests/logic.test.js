@@ -17,12 +17,17 @@ const marks = [
   { id: 'e', ts: 1730000008000, lat: -24.9004, lon: 152.3, rating: 'vhigh', photoCount: 37, estNutsPerTree: 370, estKgHa: 868, row: '4', ...base }
 ];
 t('colour ramp red -> amber -> green', () => { assert.equal(Y.ramp(0), '#e53935'); assert.equal(Y.ramp(0.5), '#ffb400'); assert.equal(Y.ramp(1), '#1e9e48'); assert.equal(Y.kmlColour('#e53935'), 'ff3539e5'); });
-t('t/ha spectrum is fixed from 1 (red) to 10 (green)', () => {
-  assert.equal(Y.THA_MIN, 1); assert.equal(Y.THA_MAX, 10); assert.equal(Y.CELL_M, 8);
-  assert.equal(Y.tHaColor(1), '#e53935'); assert.equal(Y.tHaColor(0), '#e53935');
-  assert.equal(Y.tHaColor(5.5), '#ffb400'); assert.equal(Y.tHaColor(10), '#1e9e48'); assert.equal(Y.tHaColor(12), '#1e9e48');
-  assert.equal(Y.colorFor({ tHa: 10 }, 'tha'), '#1e9e48');
+t('t/ha spectrum runs from 0 (red) to 10 (green), and 0.5 is not the same as 1', () => {
+  assert.equal(Y.THA_MIN, 0); assert.equal(Y.THA_MAX, 10); assert.equal(Y.CELL_M, 8);
+  assert.equal(Y.tHaColor(0), '#e53935'); assert.equal(Y.tHaColor(5), '#ffb400');
+  assert.equal(Y.tHaColor(10), '#1e9e48'); assert.equal(Y.tHaColor(12), '#1e9e48');
+  assert.notEqual(Y.tHaColor(0), Y.tHaColor(0.5));
+  assert.notEqual(Y.tHaColor(0.5), Y.tHaColor(1));
+  assert.notEqual(Y.tHaColor(0), Y.tHaColor(1));
   assert.equal(Y.colorFor({ tHa: 0 }, 'tha'), '#e53935');
+  assert.equal(Y.colorFor({ tHa: 0.5 }, 'tha'), Y.tHaColor(0.5));
+  assert.notEqual(Y.colorFor({ tHa: 0.5 }, 'tha'), Y.colorFor({ tHa: 1 }, 'tha'));
+  assert.equal(Y.colorFor({ tHa: 10 }, 'tha'), '#1e9e48');
   assert.equal(Y.colorFor({ estKgHa: 10000 }, 'tha'), '#1e9e48');
   assert.equal(Y.colorFor({ rating: 'vhigh' }, 'tha'), null);
   assert.equal(Y.colorFor({ kg: 400 }, 'tha'), null);
