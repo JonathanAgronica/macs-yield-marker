@@ -23,6 +23,27 @@
 .tr-row small{font-size:11px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tree-up{height:46px;padding:0 16px;border-radius:14px;background:var(--cream);color:var(--ink);font-weight:900;font-size:16px;letter-spacing:.5px;box-shadow:var(--shadow)}
 #msg{min-height:18px;margin:4px 4px 0;font-size:12px}
+.mark-mode{margin:6px 12px 0;flex:none}
+.mark-mode button{min-height:36px;font-size:14px}
+.tha-log{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:6px 16px 8px}
+.tha-readout{display:flex;align-items:baseline;justify-content:center;gap:8px}
+.tha-readout b{font-size:72px;font-weight:900;font-variant-numeric:tabular-nums;line-height:.85;letter-spacing:-1px}
+.tha-readout span{font-size:20px;font-weight:800;color:var(--dim)}
+.tha-ends{display:flex;justify-content:space-between;font-size:12px;font-weight:800;color:var(--dim)}
+#thaSlider{-webkit-appearance:none;appearance:none;width:100%;height:48px;margin:0;background:transparent;touch-action:pan-x}
+#thaSlider::-webkit-slider-runnable-track{height:16px;border-radius:99px;background:linear-gradient(90deg,#e53935 0%,#e53935 10%,#ffb400 55%,#1e9e48 100%)}
+#thaSlider::-webkit-slider-thumb{-webkit-appearance:none;width:40px;height:40px;border-radius:50%;background:#fff;border:4px solid #111;margin-top:-12px;box-shadow:0 2px 8px #000a}
+#thaSlider::-moz-range-track{height:16px;border-radius:99px;background:linear-gradient(90deg,#e53935 0%,#e53935 10%,#ffb400 55%,#1e9e48 100%);border:0}
+#thaSlider::-moz-range-thumb{width:40px;height:40px;border-radius:50%;background:#fff;border:4px solid #111;box-shadow:0 2px 8px #000a}
+.tha-go{min-height:68px;border-radius:18px;background:var(--orange);color:var(--ink);display:flex;align-items:center;justify-content:center;gap:10px;font-weight:900;box-shadow:var(--shadow)}
+.tha-go span{font-size:22px;letter-spacing:1px}
+.tha-go b{font-size:28px;font-variant-numeric:tabular-nums}
+.tha-go small{font-size:14px;font-weight:800}
+@media (max-height:700px){
+  .tha-readout b{font-size:52px}
+  .tha-go{min-height:56px}
+  .tha-go b{font-size:22px}
+}
 #rateBtns{flex:1;min-height:0;display:flex;flex-direction:column;gap:7px;padding:4px 12px 6px}
 .rate{flex:1 1 0;min-height:0;display:flex;align-items:center;justify-content:space-between;padding:0 22px;border-radius:20px;font-weight:900;color:#fff;
   box-shadow:inset 0 0 0 3px #ffffff40,0 5px 16px #000a,inset 0 -8px 20px #0003;text-shadow:0 2px 0 #0005}
@@ -89,6 +110,13 @@ body.est-open .tabs,body.est-open .adbar{visibility:hidden}
 .tha-ticks{display:flex;justify-content:space-between;font-size:10px;font-weight:800;color:#e8e8e8;font-variant-numeric:tabular-nums;line-height:1.2}
 .tha-ticks i{font-style:normal}
 .tha-note{margin:0;font-size:10px;font-weight:600;color:var(--dim);line-height:1.35}
+.tha-blocks{display:flex;flex-direction:column;gap:1px}
+.tha-bk{display:flex;align-items:baseline;gap:8px;font-size:13px}
+.tha-bk span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tha-bk b{font-variant-numeric:tabular-nums}
+.tha-bk small{color:var(--dim);font-size:11px;min-width:1.2em;text-align:right}
+.tha-bk.all{color:var(--dim);font-size:11px}
+.tha-bk.empty{color:var(--dim)}
 #mapMsg{flex:none;padding:0 12px 4px;background:#161616}
 /* summary */
 #sumScope{max-width:62%;height:32px;font-size:12px;text-transform:none;letter-spacing:0}
@@ -206,7 +234,7 @@ header .help-fab{width:38px;height:38px}
 /* small / older phones (iPhone SE etc.): keep the rating buttons big by trimming chrome */
 @media (max-height:720px){
   .adbar{display:none}
-  header{padding:6px 10px}
+  header{padding:4px 10px}
   header .logo{width:32px;height:32px}
   .title span{font-size:12px}.hlogo{height:22px}
   #sessCard{padding:5px 8px}
@@ -215,14 +243,16 @@ header .help-fab{width:38px;height:38px}
   #startStop,#controls .sq{min-height:42px;height:42px;font-size:15px}
   #controls .sq{width:44px}
   .rt-row{margin-top:6px;gap:5px}
-  .stp,.tree-up,.auto{height:40px}
+  .stp,.tree-up,.auto{height:36px}
   .stp{width:44px;font-size:24px}.row-val{font-size:22px}
-  #msg{min-height:14px;margin:2px 4px 0}
-  #rateBtns{gap:5px;padding:2px 10px 4px}
+  #msg{min-height:0;margin:0 4px}
+  .mark-mode{margin:2px 10px 0}
+  .mark-mode button{min-height:30px;font-size:13px}
+  #rateBtns{gap:4px;padding:2px 10px 2px}
   .rate{border-radius:16px;padding:0 16px}
   .rate span{font-size:min(7vw,4.6vh)}
-  #rateBtns2 .rate2{min-height:38px;font-size:14px}
-  .tabs{padding:5px 10px max(5px,env(safe-area-inset-bottom))}
+  #rateBtns2 .rate2{min-height:32px;font-size:14px}
+  .tabs{padding:3px 10px max(3px,env(safe-area-inset-bottom))}
   .tabs button{padding:5px 0;font-size:10px}
   .tabs .ic{width:22px;height:22px}
 }

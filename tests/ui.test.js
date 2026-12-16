@@ -39,31 +39,40 @@ let passed = 0; const ok = (name) => { passed++; console.log('ok -', name); };
   await page.setGeolocation(north(0));
   await page.goto(BASE, { waitUntil: 'networkidle0' });
 
-  // ---- layout: nothing overlaps at 390x844, rating buttons are big ----
-  const lay = await page.evaluate(() => {
-    const els = [...document.querySelectorAll('#viewMark button, #viewMark input, #viewMark select, .tabs button, #adbar')].filter(e => e.offsetParent && getComputedStyle(e).visibility !== 'hidden');
-    const r = els.map(e => { const b = e.getBoundingClientRect(); return { id: e.id || e.className || e.tagName, x: b.left, y: b.top, w: b.width, h: b.height }; });
-    const bad = [];
-    for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) { const a = r[i], b = r[j]; if (a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5) bad.push(a.id + ' x ' + b.id); }
-    const off = r.filter(a => a.x < -0.5 || a.y < -0.5 || a.x + a.w > innerWidth + 0.5 || a.y + a.h > innerHeight + 0.5).map(a => a.id);
-    const rate = [...document.querySelectorAll('#rateBtns .rate')].map(e => e.getBoundingClientRect()).map(b => ({ w: b.width, h: b.height }));
-    return { n: r.length, bad, off, rate };
-  });
+  // ---- layout: t/ha slider is the mark screen; rating buttons stay thumb-sized when shown ----
+  async function overlaps(sel) {
+    return page.evaluate((sel) => {
+      const els = [...document.querySelectorAll(sel)].filter(e => e.offsetParent && getComputedStyle(e).visibility !== 'hidden');
+      const r = els.map(e => { const b = e.getBoundingClientRect(); return { id: e.id || e.className || e.tagName, x: b.left, y: b.top, w: b.width, h: b.height }; });
+      const bad = [];
+      for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) { const a = r[i], b = r[j]; if (a.x < b.x + b.w - 1 && b.x < a.x + a.w - 1 && a.y < b.y + b.h - 1 && b.y < a.y + a.h - 1) bad.push(a.id + ' x ' + b.id); }
+      const off = r.filter(a => a.x < -1 || a.y < -1 || a.x + a.w > innerWidth + 1 || a.y + a.h > innerHeight + 1).map(a => a.id);
+      const log = document.querySelector('#thaLogBtn').getBoundingClientRect();
+      const slide = document.querySelector('#thaSlider').getBoundingClientRect();
+      const val = document.querySelector('#thaVal').textContent;
+      return { n: r.length, bad, off, logH: log.height, logW: log.width, slideW: slide.width, val };
+    }, sel);
+  }
+  const lay = await overlaps('#viewMark button, #viewMark input, #viewMark select, .tabs button, #adbar');
   assert.deepEqual(lay.bad, [], 'overlaps: ' + lay.bad.join(', ')); assert.deepEqual(lay.off, [], 'off-screen: ' + lay.off);
-  assert.equal(lay.rate.length, 5); lay.rate.forEach(b => { assert.ok(b.h >= 60, 'rating button height ' + b.h); assert.ok(b.w >= 350); });
-  ok(`no overlaps among ${lay.n} controls at 390x844; rating buttons ${Math.round(lay.rate[0].w)}x${Math.round(lay.rate[0].h)} px`);
-  // smaller phones: layout must not overlap and rating buttons stay thumb-sized
+  assert.equal(lay.val, '4.0'); assert.ok(lay.logH >= 60, 'LOG height ' + lay.logH); assert.ok(lay.logW >= 300, 'LOG width ' + lay.logW); assert.ok(lay.slideW >= 300);
+  ok(`no overlaps among ${lay.n} controls at 390x844; LOG ${Math.round(lay.logW)}x${Math.round(lay.logH)}, slider ${Math.round(lay.slideW)} px, readout 4.0`);
+  await page.click('#markMode [data-mm="rating"]'); await sleep(200);
+  const rates = await page.evaluate(() => [...document.querySelectorAll('#rateBtns .rate')].map(e => e.getBoundingClientRect()).map(b => ({ w: b.width, h: b.height })));
+  assert.equal(rates.length, 5); rates.forEach(b => { assert.ok(b.h >= 48, 'rating button height ' + b.h); assert.ok(b.w >= 340); });
+  ok(`rating buttons ${Math.round(rates[0].w)}x${Math.round(rates[0].h)} px when Rating 1-5 is selected`);
   for (const [w, h] of [[360, 640], [375, 667], [412, 915]]) {
     await page.setViewport({ width: w, height: h, deviceScaleFactor: 2, isMobile: true, hasTouch: true }); await sleep(300);
-    const r = await page.evaluate(() => {
-      const els = [...document.querySelectorAll('#viewMark button, #viewMark input, #viewMark select, .tabs button')].filter(e => e.offsetParent);
-      const R = els.map(e => { const b = e.getBoundingClientRect(); return { id: e.id || e.className, x: b.left, y: b.top, w: b.width, h: b.height }; });
-      const bad = [];
-      for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) { const a = R[i], b = R[j]; if (a.x < b.x + b.w - 1 && b.x < a.x + a.w - 1 && a.y < b.y + b.h - 1 && b.y < a.y + a.h - 1) bad.push(a.id + ' x ' + b.id); }
-      return { bad, rate: [...document.querySelectorAll('#rateBtns .rate')].map(e => Math.round(e.getBoundingClientRect().height)) };
-    });
-    assert.deepEqual(r.bad, [], w + 'x' + h + ' overlaps: ' + r.bad.join(', ')); assert.ok(Math.min(...r.rate) >= 48, w + 'x' + h + ' rating buttons too small: ' + r.rate);
-    ok(`${w}x${h}: no overlaps, rating buttons ${r.rate[0]} px tall`);
+    const r = await overlaps('#viewMark button, #viewMark input, #viewMark select, .tabs button');
+    assert.deepEqual(r.bad, [], w + 'x' + h + ' rating overlaps: ' + r.bad.join(', ')); assert.deepEqual(r.off, [], w + 'x' + h + ' off: ' + r.off.join(', '));
+    const rh = await page.evaluate(() => Math.round(document.querySelector('#rateBtns .rate').getBoundingClientRect().height));
+    assert.ok(rh >= 48, w + 'x' + h + ' rating buttons too small: ' + rh);
+    await page.click('#markMode [data-mm="tha"]'); await sleep(150);
+    const t = await overlaps('#viewMark button, #viewMark input, #viewMark select, .tabs button');
+    assert.deepEqual(t.bad, [], w + 'x' + h + ' slider overlaps: ' + t.bad.join(', ')); assert.deepEqual(t.off, [], w + 'x' + h + ' slider off: ' + t.off.join(', '));
+    assert.ok(t.logH >= 48, w + 'x' + h + ' LOG too small: ' + t.logH);
+    await page.click('#markMode [data-mm="rating"]'); await sleep(100);
+    ok(`${w}x${h}: no overlaps; rating buttons ${rh} px, LOG ${Math.round(t.logH)} px`);
   }
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true }); await sleep(300);
 
@@ -78,6 +87,23 @@ let passed = 0; const ok = (name) => { passed++; console.log('ok -', name); };
   assert.ok(st.marks.every(m => m.block === 'Block 7' && m.variety === 'A16' && m.row === '1' && Math.abs(m.lat - T0.lat) < 1e-6));
   assert.ok((await page.evaluate(() => window.__vib.length)) >= 5, 'vibration feedback');
   ok('five one-tap ratings saved at the GPS point with block/variety/row + vibration');
+
+  // ---- t/ha slider: the logged number is the yield, and the slider stays put ----
+  await page.click('#markMode [data-mm="tha"]'); await sleep(150);
+  await page.screenshot({ path: path.join(SHOTS, 'myl-tha-slider.png') });
+  const setSlide = (v) => page.evaluate((v) => { const s = document.querySelector('#thaSlider'); s.value = String(v); s.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+  await setSlide(6.5); await page.click('#thaLogBtn'); await sleep(200);
+  let logged = await page.evaluate(() => { const m = App.state().marks[App.state().marks.length - 1]; return { tHa: m.tHa, rating: m.rating || '', block: m.block, slide: document.querySelector('#thaSlider').value, show: document.querySelector('#thaVal').textContent }; });
+  assert.equal(logged.tHa, 6.5); assert.equal(logged.rating, ''); assert.equal(logged.block, 'Block 7'); assert.equal(logged.slide, '6.5'); assert.equal(logged.show, '6.5');
+  await setSlide(0); await page.click('#thaLogBtn'); await sleep(200);
+  logged = await page.evaluate(() => { const m = App.state().marks[App.state().marks.length - 1]; return { tHa: m.tHa, slide: document.querySelector('#thaSlider').value }; });
+  assert.equal(logged.tHa, 0); assert.equal(logged.slide, '0');
+  await page.click('#block', { clickCount: 3 }); await page.type('#block', 'North');
+  await setSlide(8); await page.click('#thaLogBtn'); await sleep(200);
+  const loggedNorth = await page.evaluate(() => { const m = App.state().marks[App.state().marks.length - 1]; return { tHa: m.tHa, block: m.block, slide: +document.querySelector('#thaSlider').value }; });
+  assert.equal(loggedNorth.tHa, 8); assert.equal(loggedNorth.block, 'North'); assert.equal(loggedNorth.slide, 8);
+  await page.click('#block', { clickCount: 3 }); await page.type('#block', 'Block 7');
+  ok('slider logs 6.5 and 0 t/ha on Block 7 and 8 t/ha on North; the slider stays on the last number');
   await sleep(700); await page.screenshot({ path: path.join(SHOTS, 'myl-v1-mark.png') });
 
   // ---- drive along the row: trees counted by distance, prompt every 10 trees ----
@@ -128,6 +154,7 @@ let passed = 0; const ok = (name) => { passed++; console.log('ok -', name); };
   // edit + delete via Summary
   await page.click('#tabSum'); await sleep(200);
   const sum = await page.$eval('#sumBody', e => e.textContent); assert.ok(/Total weight435\.5 kg/.test(sum), sum); assert.ok(/Average weight217\.75 kg/.test(sum));
+  assert.ok(/Yield by block/.test(sum) && /Block 73\.25 t\/ha \(2\)/.test(sum) && /North8 t\/ha \(1\)/.test(sum), sum);
   const lastNil = st.marks.find(m => m.rating === 'nil').id;
   await page.click(`#list li[data-id="${lastNil}"] [data-act="edit"]`); await page.click('#padRate [data-r="medium"]'); await page.click('#padSave');
   assert.equal(await page.evaluate(id => App.state().marks.find(m => m.id === id).rating, lastNil), 'medium');
@@ -135,7 +162,7 @@ let passed = 0; const ok = (name) => { passed++; console.log('ok -', name); };
   ok('summary totals (435.5 kg, avg 217.75 kg); edit rating and delete from list');
   await page.screenshot({ path: path.join(SHOTS, 'myl-v1-summary.png') });
 
-  // ---- map: t/ha grid (default) then the existing rating / weight heat views ----
+  // ---- map: t/ha heat of logged values, averages by block, grid as a toggle ----
   await page.click('#tabMap'); await sleep(900);
   const tha = await page.evaluate(() => {
     const v = App.map();
@@ -148,35 +175,50 @@ let passed = 0; const ok = (name) => { passed++; console.log('ok -', name); };
     const off = btns.filter(a => a.x < -1 || a.y < -1 || a.x + a.w > innerWidth + 1).map(a => a.id);
     const marks = App.state().marks, dotIds = v.dots().map(d => d.id);
     const lb = leg.getBoundingClientRect();
-    return { mode: v.mode(), on: document.querySelector('#viewMap [data-mode="tha"]').classList.contains('on'),
-      grid: painted(v.gridCanvas()), heat: painted(v.heatCanvas()), ticks, text: leg.textContent, stats: v.yieldStats(),
+    return { mode: v.mode(), gridOn: v.gridOn(), heat: painted(v.heatCanvas()), grid: painted(v.gridCanvas()), ticks, text: leg.textContent, stats: v.yieldStats(),
       bad, off, legendBottom: lb.bottom, legendTop: lb.top, h: innerHeight,
-      interpOnMap: marks.filter(m => m.interpolated && dotIds.includes(m.id)).map(m => m.id),
-      kgOnMap: marks.filter(m => m.kg != null && !m.rating && m.estimate == null && m.estKgHa == null && dotIds.includes(m.id)).map(m => m.id) };
+      ratingOnMap: marks.filter(m => m.rating && !m.tHa && dotIds.includes(m.id)).length,
+      kgOnMap: marks.filter(m => m.kg != null && m.tHa == null && m.estKgHa == null && dotIds.includes(m.id)).length,
+      logged: v.dots().length };
   });
-  assert.equal(tha.mode, 'tha'); assert.equal(tha.on, true);
+  assert.equal(tha.mode, 'tha'); assert.equal(tha.gridOn, false);
   assert.deepEqual(tha.ticks, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
-  assert.ok(/Average/.test(tha.text) && /t\/ha/.test(tha.text) && /8 m grid/.test(tha.text), tha.text);
-  assert.ok(/not a weighed tonne/.test(tha.text), tha.text);
-  assert.ok(tha.grid > 50, 'grid painted ' + tha.grid); assert.equal(tha.heat, 0, 'heat hidden while the grid is showing');
-  assert.equal(tha.stats.cellM, 8); assert.equal(tha.stats.nPhoto, 0); assert.ok(tha.stats.nBand >= 4); assert.ok(tha.stats.avg > 0 && tha.stats.avg < 10);
-  assert.ok(tha.stats.nInterp >= 1, 'skipped segment left out of the average'); assert.deepEqual(tha.interpOnMap, []); assert.deepEqual(tha.kgOnMap, []);
+  assert.ok(/Block 7/.test(tha.text) && /3\.25 t\/ha/.test(tha.text) && /North/.test(tha.text) && /8 t\/ha/.test(tha.text), tha.text);
+  assert.ok(/heat map/.test(tha.text) && /Ratings are not on this map/.test(tha.text), tha.text);
+  assert.ok(tha.heat > 100, 'heat painted ' + tha.heat); assert.equal(tha.grid, 0);
+  assert.equal(tha.ratingOnMap, 0); assert.equal(tha.kgOnMap, 0); assert.equal(tha.logged, 3);
+  assert.equal(tha.stats.blocks.blocks[0].block, 'Block 7'); assert.ok(Math.abs(tha.stats.blocks.blocks[0].avg - 3.25) < 1e-9);
+  assert.equal(tha.stats.blocks.blocks[1].block, 'North'); assert.equal(tha.stats.blocks.blocks[1].avg, 8);
   assert.deepEqual(tha.bad, [], 'map controls overlap: ' + tha.bad.join(', ')); assert.deepEqual(tha.off, [], 'map controls off-screen: ' + tha.off.join(', '));
   assert.ok(tha.legendBottom <= tha.h + 1 && tha.legendTop < tha.h, 'legend visible, bottom ' + tha.legendBottom);
-  ok(`t/ha grid: ${tha.stats.cells.length} cells, average ${Y.fmtTHa(tha.stats.avg)} t/ha from ${tha.stats.n} rating-band marks, legend 1-10, 8 m`);
-  await page.screenshot({ path: path.join(SHOTS, 'myl-tha-grid.png') });
+  ok('t/ha heat map: Block 7 averages 3.25, North 8, ratings and bins left off, legend 1-10');
+  await page.screenshot({ path: path.join(SHOTS, 'myl-tha-heat.png') });
+  await page.click('#mapGrid'); await sleep(400);
+  const gridOn = await page.evaluate(() => {
+    const v = App.map(); const c = v.gridCanvas(), g = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < g.length; i += 4) if (g[i] > 0) n++;
+    const h = v.heatCanvas(), hg = h.getContext('2d').getImageData(0, 0, h.width, h.height).data; let heat = 0; for (let i = 3; i < hg.length; i += 4) if (hg[i] > 0) heat++;
+    return { on: v.gridOn(), n, heat, text: document.querySelector('#legend').textContent };
+  });
+  assert.equal(gridOn.on, true); assert.ok(gridOn.n > 20, 'grid painted ' + gridOn.n); assert.equal(gridOn.heat, 0); assert.ok(/8 m grid/.test(gridOn.text), gridOn.text);
+  ok('8 m grid toggles on in place of the heat map');
+  await page.click('#mapGrid'); await sleep(200);
   const spec = await page.evaluate(() => {
     const lat0 = -24.98, lon0 = 152.38, marks = [];
-    for (let i = 0; i < 10; i++) marks.push({ id: 'syn' + i, lat: lat0 + (i * 12) / 111320, lon: lon0, estKgHa: (i + 1) * 1000 });
-    const v = App.map(); v.update({ marks, track: [] }); v.fit(marks);
+    for (let i = 0; i < 10; i++) marks.push({ id: 'syn' + i, lat: lat0 + (i * 16) / 111320, lon: lon0, tHa: i + 1, block: i < 5 ? 'South' : 'North' });
+    marks.push({ id: 'rate', lat: lat0, lon: lon0 + 0.001, rating: 'vhigh', block: 'South' });
+    const v = App.map(); v.setGrid(false); v.update({ marks, track: [], block: 'South' }); v.fit(marks.filter(m => m.tHa != null));
     const s = v.yieldStats(), dots = Object.fromEntries(v.dots().map(d => [d.id, d.fill]));
-    return { n: s.n, avg: s.avg, cells: s.cells.length, nPhoto: s.nPhoto, nBand: s.nBand, c1: dots.syn0, c10: dots.syn9, text: document.querySelector('#legend').textContent };
+    const hc = v.heatCanvas(), hg = hc.getContext('2d').getImageData(0, 0, hc.width, hc.height).data; let heat = 0; for (let i = 3; i < hg.length; i += 4) if (hg[i] > 0) heat++;
+    return { n: s.blocks.n, avg: s.blocks.avg, south: s.blocks.blocks[0], north: s.blocks.blocks.find(b => b.block === 'North'), c1: dots.syn0, c10: dots.syn9, heat, dots: v.dots().length, text: document.querySelector('#legend').textContent };
   });
-  assert.equal(spec.nPhoto, 10); assert.equal(spec.nBand, 0); assert.equal(spec.cells, 10); assert.ok(Math.abs(spec.avg - 5.5) < 1e-9, spec.avg);
-  assert.equal(spec.c1, '#e53935'); assert.equal(spec.c10, '#1e9e48'); assert.ok(/5\.5 t\/ha/.test(spec.text) && /10 photo/.test(spec.text), spec.text);
-  await sleep(400);
+  assert.equal(spec.n, 10); assert.equal(spec.dots, 10); assert.ok(Math.abs(spec.avg - 5.5) < 1e-9, spec.avg);
+  assert.equal(spec.south.block, 'South'); assert.equal(spec.south.n, 5); assert.ok(Math.abs(spec.south.avg - 3) < 1e-9);
+  assert.equal(spec.north.n, 5); assert.ok(Math.abs(spec.north.avg - 8) < 1e-9);
+  assert.equal(spec.c1, '#e53935'); assert.equal(spec.c10, '#1e9e48'); assert.ok(spec.heat > 100);
+  assert.ok(/South/.test(spec.text) && /North/.test(spec.text) && /Ratings are not on this map/.test(spec.text), spec.text);
+  await sleep(300);
   await page.screenshot({ path: path.join(SHOTS, 'myl-tha-spectrum.png') });
-  ok('photo spectrum: 1-10 t/ha in separate 8 m cells, average 5.5, low red / high green');
+  ok('logged 1-10 t/ha heat map, South averages 3 and North 8, a rating dot is left off');
   await page.click('#viewMap [data-mode="rating"]'); await sleep(400);
   const map = await page.evaluate(() => { const v = App.map(); const c = v.heatCanvas(), g = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let painted = 0; for (let i = 3; i < g.length; i += 4) if (g[i] > 0) painted++;
     const gc = v.gridCanvas(), gg = gc.getContext('2d').getImageData(0, 0, gc.width, gc.height).data; let grid = 0; for (let i = 3; i < gg.length; i += 4) if (gg[i] > 0) grid++;
@@ -207,7 +249,8 @@ let passed = 0; const ok = (name) => { passed++; console.log('ok -', name); };
   const km = Y.parseKml(kml, DOMParser).marks; assert.equal(km.length, st.marks.length);
   assert.ok(kml.includes('<color>' + Y.kmlColour('#e53935') + '</color>') && kml.includes('<ExtendedData>') && kml.includes('name="treeFrom"') && kml.includes('name="interpolated"'));
   const cs = Y.parseCsv(csv).marks; assert.equal(cs.length, st.marks.length); assert.ok(csv.startsWith('time,lat,lon,accuracy_m,block,variety,row,tree,'));
-  km.forEach(m => { const o = st.marks.find(x => x.id === m.id); assert.ok(o); assert.equal(m.rating, o.rating || ''); assert.equal(m.kg ?? null, o.kg ?? null); assert.equal(m.row, o.row); });
+  km.forEach(m => { const o = st.marks.find(x => x.id === m.id); assert.ok(o); assert.equal(m.rating, o.rating || ''); assert.equal(m.kg ?? null, o.kg ?? null); assert.equal(m.row, o.row); assert.equal(m.tHa ?? null, o.tHa ?? null); });
+  assert.equal(cs.find(m => m.tHa === 0).block, 'Block 7'); assert.equal(cs.find(m => m.tHa === 6.5).tHa, 6.5);
   ok(`exported KML (${km.length} coloured placemarks) + CSV (${cs.length} rows) round-trip`);
   // re-import own file -> all duplicates; then merge a colleague's file into an empty phone
   const r1 = await page.evaluate(k => App.importText(k, 'mine.kml'), kml); assert.equal(r1.added.length, 0); assert.equal(r1.dup, km.length);
