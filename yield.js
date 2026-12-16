@@ -253,6 +253,19 @@
     }
     return inside;
   }
+  // Backup keeps every logged mark. Current marks are merged in by id. A mark that was deleted
+  // from the working set stays in the backup. An edited id is updated in place.
+  function mergeBackup(prevMarks, currentMarks) {
+    var marks = (prevMarks || []).slice();
+    var byId = {};
+    marks.forEach(function (m, i) { if (m && m.id) byId[m.id] = i; });
+    (currentMarks || []).forEach(function (m) {
+      if (!m) return;
+      if (m.id && byId[m.id] != null) marks[byId[m.id]] = m;
+      else { if (m.id) byId[m.id] = marks.length; marks.push(m); }
+    });
+    return marks;
+  }
   function blockAt(blocks, lat, lon) {
     if (!blocks) return null;
     for (var i = 0; i < blocks.length; i++) for (var r = 0; r < blocks[i].rings.length; r++) if (ringContains(blocks[i].rings[r], lat, lon)) return blocks[i];
@@ -350,6 +363,6 @@
     colorFor: colorFor, markColor: markColor, isoLocal: isoLocal, fmtLocal: fmtLocal, markTitle: markTitle, newId: newId, buildKml: buildKml, parseKml: parseKml,
     buildCsv: buildCsv, parseCsv: parseCsv, CSV_HEAD: CSV_HEAD, merge: merge, fillInterpolated: fillInterpolated, distM: distM, sameMark: sameMark, summary: summary,
     THA_MIN: THA_MIN, THA_MAX: THA_MAX, CELL_M: CELL_M, tHaColor: tHaColor, fmtTHa: fmtTHa, tHaOf: tHaOf, blockAverages: blockAverages, yieldGrid: yieldGrid,
-    parseBlockKml: parseBlockKml, blockAt: blockAt };
+    parseBlockKml: parseBlockKml, blockAt: blockAt, mergeBackup: mergeBackup };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.YM = api;
 })(typeof self !== 'undefined' ? self : this);

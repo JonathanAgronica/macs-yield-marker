@@ -18,8 +18,21 @@
   var lastBackupSig = '';
   function markSig() { var s = ''; state.marks.forEach(function (m) { s += '|' + m.id + ':' + m.tHa + ':' + m.rating + ':' + m.estKgHa + ':' + m.kg + ':' + m.count; }); return s; }
   function writeBackup() {
-    var sig = markSig(); if (!state.marks.length || sig === lastBackupSig) return;
-    try { localStorage.setItem(BACKUP_KEY, JSON.stringify({ at: Date.now(), marks: state.marks, track: state.track, sessions: state.sessions })); lastBackupSig = sig; } catch (e) {}
+    if (!state.marks.length) return;
+    var sig = markSig(); if (sig === lastBackupSig) return;
+    var prev = readBackup() || { marks: [], track: [], sessions: {} };
+    var sessions = {}, k;
+    if (prev.sessions) for (k in prev.sessions) sessions[k] = prev.sessions[k];
+    if (state.sessions) for (k in state.sessions) sessions[k] = state.sessions[k];
+    try {
+      localStorage.setItem(BACKUP_KEY, JSON.stringify({
+        at: Date.now(),
+        marks: Y.mergeBackup(prev.marks, state.marks),
+        track: (state.track && state.track.length) ? state.track : (prev.track || []),
+        sessions: sessions
+      }));
+      lastBackupSig = sig;
+    } catch (e) {}
   }
   function readBackup() { try { return JSON.parse(localStorage.getItem(BACKUP_KEY)); } catch (e) { return null; } }
   function save(opts) { opts = opts || {}; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { msg('Storage full! Export now.'); return; } if (!opts.skipBackup) writeBackup(); }
