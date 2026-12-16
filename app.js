@@ -2,18 +2,36 @@
    prompts, count / bin weight pad, edit / undo, yield map, summary, KML / CSV export + import, upload queue hook. */
 (function () {
   'use strict';
-  var KEY = 'myl-state-v1', Y = window.YM;
+  var KEY = 'myl-state-v1', BACKUP_KEY = 'myl-backup-v1', BLOCKS_KEY = 'myl-blocks-v1', Y = window.YM;
   var $ = function (id) { return document.getElementById(id); };
   var state = load();
   var watchId = null, tickTimer = null, wakeLock = null, lastPos = null, running = false, statusKind = 'off', updatePending = false;
 
   function blank() { return { marks: [], track: [], sessions: {}, cur: null, row: 1, trees: 0, lastPromptTree: 0, block: '', variety: 'A4',
     settings: { spacing: {}, every: 10, farm: '', sound: true, autoRow: true, tha: 4 } }; }
+  function normalise(s) { var b = blank(); for (var k in b) if (s[k] == null) s[k] = b[k]; for (var j in b.settings) if (s.settings[j] == null) s.settings[j] = b.settings[j]; return s; }
   function load() {
-    try { var s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.marks)) { var b = blank(); for (var k in b) if (s[k] == null) s[k] = b[k]; for (var j in b.settings) if (s.settings[j] == null) s.settings[j] = b.settings[j]; return s; } } catch (e) {}
+    try { var s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.marks)) return normalise(s); } catch (e) {}
+    try { var bak = JSON.parse(localStorage.getItem(BACKUP_KEY)); if (bak && Array.isArray(bak.marks) && bak.marks.length) { var r = blank(); r.marks = bak.marks; r.track = bak.track || []; r.sessions = bak.sessions || {}; return r; } } catch (e2) {}
     return blank();
   }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { msg('Storage full! Export now.'); } }
+  var lastBackupSig = '';
+  function markSig() { var s = ''; state.marks.forEach(function (m) { s += '|' + m.id + ':' + m.tHa + ':' + m.rating + ':' + m.estKgHa + ':' + m.kg + ':' + m.count; }); return s; }
+  function writeBackup() {
+    var sig = markSig(); if (!state.marks.length || sig === lastBackupSig) return;
+    try { localStorage.setItem(BACKUP_KEY, JSON.stringify({ at: Date.now(), marks: state.marks, track: state.track, sessions: state.sessions })); lastBackupSig = sig; } catch (e) {}
+  }
+  function readBackup() { try { return JSON.parse(localStorage.getItem(BACKUP_KEY)); } catch (e) { return null; } }
+  function save(opts) { opts = opts || {}; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { msg('Storage full! Export now.'); return; } if (!opts.skipBackup) writeBackup(); }
+  function restoreBackup() {
+    var b = readBackup(); if (!b || !b.marks || !b.marks.length) { toast('No backup on this phone'); return; }
+    var r = Y.merge(state.marks, b.marks);
+    state.marks = state.marks.concat(r.added).sort(function (a, c) { return a.ts - c.ts; });
+    if (b.sessions) { for (var id in b.sessions) if (!state.sessions[id]) state.sessions[id] = b.sessions[id]; }
+    if ((!state.track || !state.track.length) && b.track && b.track.length) state.track = b.track;
+    save(); render(); fillScope(); toast('Restored ' + r.added.length + ' marks (' + b.marks.length + ' in the backup)');
+    return r;
+  }
   var msgT;
   function msg(t, ms) { $('msg').textContent = t || ''; clearTimeout(msgT); if (t) msgT = setTimeout(function () { $('msg').textContent = ''; }, ms || 3500); }
   var toastT;
@@ -42,7 +60,7 @@
   function setStatus(txt, cls) { var s = $('status'); s.className = 'pill ' + cls; s.querySelector('b').textContent = txt; statusKind = cls; if (cls === 'off' && updatePending) location.reload(); }
   function onPos(p) {
     lastPos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, ts: Date.now(), heading: p.coords.heading, speed: p.coords.speed };
-    setStatus('GPS OK', 'on'); renderGps(); if (mapView) mapView.setPos(lastPos);
+    setStatus('GPS OK', 'on'); renderGps(); if (mapView) mapView.setPos(lastPos); applyBlockLock(lastPos);
   }
   function onErr(e) {
     var m = { 1: 'Location permission denied', 2: 'Position unavailable', 3: 'GPS timeout' }[e.code] || e.message;
@@ -420,14 +438,50 @@
   $('importFile').onchange = function () { var f = this.files[0]; if (!f) return; f.text().then(function (t) { importText(t, f.name); }); this.value = ''; $('sheet').classList.add('hidden'); };
   // menu + settings
   $('menuBtn').onclick = function () { $('setSpacing').value = spacing(); $('setEvery').value = every(); $('setFarm').value = state.settings.farm || ''; $('setSound').checked = !!state.settings.sound;
-    upMenu(); $('sheet').classList.remove('hidden'); };
+    upMenu(); backupInfo(); blockStatus(); $('sheet').classList.remove('hidden'); };
   $('closeSheet').onclick = function () { $('sheet').classList.add('hidden'); };
   $('mSum').onclick = function () { $('sheet').classList.add('hidden'); setView('sum'); };
   $('setSpacing').onchange = function () { var v = +this.value; if (v > 0) { state.settings.spacing[state.block || '_'] = v; save(); renderTrees(); } };
   $('setEvery').onchange = function () { var v = Math.max(0, Math.round(+this.value || 0)); state.settings.every = v; save(); renderTrees(); };
   $('setFarm').oninput = function () { state.settings.farm = this.value.trim(); save(); };
   $('setSound').onchange = function () { state.settings.sound = this.checked; save(); };
-  $('clearBtn').onclick = function () { if (!state.marks.length) return; if (confirm('Delete ALL ' + state.marks.length + ' marks on this phone? Export first!')) { state.marks = []; state.track = []; save(); render(); toast('All marks deleted'); } };
+  $('clearBtn').onclick = function () { if (!state.marks.length) return; if (confirm('Delete ALL ' + state.marks.length + ' marks on this phone? The backup is kept.')) { state.marks = []; state.track = []; save({ skipBackup: true }); render(); toast('Marks deleted. Backup kept — use Restore backup.'); backupInfo(); } };
+  $('restoreBtn').onclick = function () { restoreBackup(); backupInfo(); };
+  function backupInfo() { var b = readBackup(), el = $('backupStatus'); if (!el) return; var n = b && b.marks ? b.marks.length : 0; el.textContent = n ? ('Backup on this phone: ' + n + ' mark' + (n === 1 ? '' : 's') + (b.at ? ' · ' + Y.fmtLocal(b.at) : '') + '. Delete all does not remove it.') : 'No backup yet'; }
+  var blocks = [], lockedName = null;
+  function loadBlocks() { try { var b = JSON.parse(localStorage.getItem(BLOCKS_KEY)); if (b && Array.isArray(b.blocks)) blocks = b.blocks; } catch (e) {} }
+  function saveBlocks() { try { localStorage.setItem(BLOCKS_KEY, JSON.stringify({ blocks: blocks })); } catch (e) { toast('Could not store that map'); } }
+  function blockStatus() { var el = $('blockStatus'); if (!el) return; el.textContent = blocks.length ? (blocks.length + ' block ' + (blocks.length === 1 ? 'boundary' : 'boundaries') + ' on this phone') : 'No block map loaded'; }
+  function applyBlockLock(pos) {
+    if (!blocks.length || !pos) return;
+    var hit = Y.blockAt(blocks, pos.lat, pos.lon);
+    if (!hit) { lockedName = null; return; }
+    if (hit.name === lockedName) return;
+    lockedName = hit.name;
+    state.block = hit.name; if ($('block')) $('block').value = hit.name;
+    if (hit.varieties.length === 1) {
+      state.variety = hit.varieties[0];
+      if (knownVar(hit.varieties[0])) { $('variety').value = hit.varieties[0]; $('varOther').classList.add('hidden'); }
+      else { $('variety').value = 'Other'; $('varOther').classList.remove('hidden'); $('varOther').value = hit.varieties[0]; }
+      toast(hit.name + ' · ' + hit.varieties[0]);
+    } else if (hit.varieties.length > 1) toast(hit.name + ' lists ' + hit.varieties.join(' and ') + '. Variety left as ' + (state.variety || 'the current one'));
+    else toast(hit.name);
+    syncSess();
+  }
+  $('loadBlocks').onclick = function () { $('blockFile').click(); };
+  $('blockFile').onchange = function () {
+    var f = this.files[0]; if (!f) return;
+    f.text().then(function (t) {
+      var d; try { d = Y.parseBlockKml(t); } catch (e) { toast('Could not read that map'); return; }
+      if (!d.blocks.length) { toast('No block polygons in that file'); return; }
+      blocks = d.blocks; saveBlocks(); lockedName = null; blockStatus();
+      if (lastPos) applyBlockLock(lastPos);
+      toast('Loaded ' + blocks.length + ' block ' + (blocks.length === 1 ? 'boundary' : 'boundaries'));
+    });
+    this.value = '';
+  };
+  $('clearBlocks').onclick = function () { blocks = []; lockedName = null; try { localStorage.removeItem(BLOCKS_KEY); } catch (e) {} blockStatus(); toast('Block map removed'); };
+  loadBlocks(); if (state.marks.length) writeBackup();
 
   window.App = { state: function () { return state; }, addMark: addMark, rate: rate, setView: setView, setTrees: setTrees, setRow: setRow, openEst: openEst, closeEst: closeEst,
     importText: importText, exportKml: exportKml, exportCsv: exportCsv, lastPos: function () { return lastPos; }, spacing: spacing, toast: toast, beep: beep, vib: vib, map: function () { return mapView; },

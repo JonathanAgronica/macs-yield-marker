@@ -306,9 +306,15 @@
     </div>
     <button id="menuAbout" class="act" type="button"><svg class="ic"><use href="#i-globe"/></svg>About Agronica</button>
     <button id="menuHelp" class="act" type="button"><svg class="ic"><use href="#i-help"/></svg>Ask Macca</button>
+    <button id="restoreBtn" class="act" type="button"><svg class="ic"><use href="#i-undo"/></svg>Restore backup</button>
+    <div id="backupStatus" class="dim small-txt" style="padding:0 4px 8px">No backup yet</div>
+    <button id="loadBlocks" class="act" type="button"><svg class="ic"><use href="#i-upload"/></svg>Load block map (KML)</button>
+    <button id="clearBlocks" class="act" type="button"><svg class="ic"><use href="#i-x"/></svg>Remove block map</button>
+    <div id="blockStatus" class="dim small-txt" style="padding:0 4px 8px">No block map loaded</div>
     <button id="clearBtn" class="act danger" type="button"><svg class="ic"><use href="#i-trash"/></svg>Delete all marks</button>
   </div>
   <input type="file" id="importFile" accept=".kml,application/vnd.google-earth.kml+xml,application/xml,text/xml,*/*" hidden>
+  <input type="file" id="blockFile" accept=".kml,application/vnd.google-earth.kml+xml,application/xml,text/xml,*/*" hidden>
 </div>
 
 <div id="est" class="hidden" role="dialog" aria-label="Yield estimate for this segment">

@@ -214,6 +214,50 @@
     });
     return { marks: marks };
   }
+  // Block-boundary KML (polygons only). Name is the block. Variety is taken only from ExtendedData
+  // named "variety". Several varieties on one block are kept as a list so the app does not pick one.
+  function parseBlockKml(str, DP) {
+    DP = DP || root.DOMParser;
+    var doc = new DP().parseFromString(str, 'application/xml');
+    var blocks = [];
+    kids(doc, 'Placemark').forEach(function (pm) {
+      var polys = pm.getElementsByTagName('Polygon'); if (!polys.length) return;
+      var name = text(pm, 'name') || 'Block';
+      var varieties = [];
+      kids(pm, 'Data').concat(kids(pm, 'SimpleData')).forEach(function (x) {
+        if ((x.getAttribute('name') || '').toLowerCase() !== 'variety') return;
+        var raw = x.tagName && x.tagName.toLowerCase() === 'simpledata' ? (x.textContent || '') : text(x, 'value');
+        String(raw || '').split(/[,;/]|\band\b/i).forEach(function (v) { v = v.trim(); if (v && varieties.indexOf(v) < 0) varieties.push(v); });
+      });
+      var rings = [];
+      for (var i = 0; i < polys.length; i++) {
+        var ring = text(polys[i], 'coordinates').trim().split(/\s+/).map(function (p) {
+          var c = p.split(','), lon = parseFloat(c[0]), lat = parseFloat(c[1]);
+          return isFinite(lat) && isFinite(lon) ? { lat: lat, lon: lon } : null;
+        }).filter(Boolean);
+        if (ring.length >= 3) rings.push(ring);
+      }
+      if (!rings.length) return;
+      var found = null;
+      for (var j = 0; j < blocks.length; j++) if (blocks[j].name === name) found = blocks[j];
+      if (found) { found.rings = found.rings.concat(rings); varieties.forEach(function (v) { if (found.varieties.indexOf(v) < 0) found.varieties.push(v); }); }
+      else blocks.push({ name: name, varieties: varieties, rings: rings });
+    });
+    return { blocks: blocks };
+  }
+  function ringContains(ring, lat, lon) {
+    var inside = false;
+    for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      var yi = ring[i].lat, xi = ring[i].lon, yj = ring[j].lat, xj = ring[j].lon;
+      if (((yi > lat) !== (yj > lat)) && (lon < (xj - xi) * (lat - yi) / ((yj - yi) || 1e-15) + xi)) inside = !inside;
+    }
+    return inside;
+  }
+  function blockAt(blocks, lat, lon) {
+    if (!blocks) return null;
+    for (var i = 0; i < blocks.length; i++) for (var r = 0; r < blocks[i].rings.length; r++) if (ringContains(blocks[i].rings[r], lat, lon)) return blocks[i];
+    return null;
+  }
   // ---- CSV ----
   var CSV_HEAD = ['time', 'lat', 'lon', 'accuracy_m', 'block', 'variety', 'row', 'tree', 'tree_from', 'tree_to', 'rating', 'rating_1to5', 'estimate', 'count', 'weight_kg', 'heading', 'interpolated', 'photo_count', 'est_nuts_per_tree', 'est_kg_ha', 'session', 'id',
     'nis_g', 'nis_diameter_mm', 'nis_band', 'nis_shell_low_g', 'nis_shell_high_g', 'nis_kernel_g', 'nuts_per_kg', 'nis_extrapolated', 't_ha'];
@@ -305,6 +349,7 @@
   var api = { RATINGS: RATINGS, VARIETIES: VARIETIES, rating: rating, rating15: rating15, ratingFrom: ratingFrom, ramp: ramp, kmlColour: kmlColour, kmlToHex: kmlToHex, valueOf: valueOf, range: range,
     colorFor: colorFor, markColor: markColor, isoLocal: isoLocal, fmtLocal: fmtLocal, markTitle: markTitle, newId: newId, buildKml: buildKml, parseKml: parseKml,
     buildCsv: buildCsv, parseCsv: parseCsv, CSV_HEAD: CSV_HEAD, merge: merge, fillInterpolated: fillInterpolated, distM: distM, sameMark: sameMark, summary: summary,
-    THA_MIN: THA_MIN, THA_MAX: THA_MAX, CELL_M: CELL_M, tHaColor: tHaColor, fmtTHa: fmtTHa, tHaOf: tHaOf, blockAverages: blockAverages, yieldGrid: yieldGrid };
+    THA_MIN: THA_MIN, THA_MAX: THA_MAX, CELL_M: CELL_M, tHaColor: tHaColor, fmtTHa: fmtTHa, tHaOf: tHaOf, blockAverages: blockAverages, yieldGrid: yieldGrid,
+    parseBlockKml: parseBlockKml, blockAt: blockAt };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.YM = api;
 })(typeof self !== 'undefined' ? self : this);
